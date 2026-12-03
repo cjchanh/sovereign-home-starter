@@ -1,0 +1,43 @@
+# Adaptive Lighting — Wave 2 ($0 Circadian Lighting)
+#
+# Integration: basnijholt/adaptive-lighting (HACS)
+# Targets the 8 Govee H6006 bulbs discovered via homeassistant/tools/inventory.py.
+#
+# IMPORTANT: Placeholder entity IDs are used below. After Phase 1 house walk
+# and naming, run:
+#   python3 homeassistant/tools/inventory.py worksheet
+# and replace the placeholder light.* IDs with the confirmed entity IDs.
+#
+# Instance name "main" produces:
+#   - switch.adaptive_lighting_main
+#   - switch.adaptive_lighting_sleep_mode_main  (used by packages/house_mode.yaml)
+#   - switch.adaptive_lighting_adapt_color_main
+#   - switch.adaptive_lighting_adapt_brightness_main
+
+adaptive_lighting:
+  - name: main
+    lights:
+      - light.smart_led_bulb_1      # Replace with device ID from inventory.py
+      - light.smart_led_bulb_2      # Replace with device ID from inventory.py
+      - light.living_room_lamp
+      - light.living_room_lamp_1
+      - light.living_room_lamp_2
+      - light.bedroom_lamp
+      - light.guest_lamp
+      - light.hallway
+    prefer_rgb_color: false
+    take_over_control: true
+    detect_non_ha_changes: true
+    min_color_temp: 2200
+    max_color_temp: 4800
+    min_brightness: 25
+    max_brightness: 100
+    sleep_brightness: 15
+    sleep_color_temp: 2200
+    sleep_transition: 5
+    transition: 45
+    initial_transition: 1
+    interval: 90
+    adapt_only_on_bare_turn_on: false
+    separate_turn_on_commands: false
+    only_once: false

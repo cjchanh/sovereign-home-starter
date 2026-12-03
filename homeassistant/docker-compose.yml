@@ -1,0 +1,83 @@
+# Home Assistant — the device registry and automation engine for the home.
+#
+# INSTALL TYPE: HA Container (plain Docker). No Supervisor, so no apps
+# (formerly add-ons). Anything app-shaped runs as a sibling container and
+# connects over a core integration — Whisper, Piper and openWakeWord all
+# speak the Wyoming protocol, which is part of core.
+#
+# NETWORK: host mode is required for mDNS and SSDP discovery (Sonos, cameras,
+# printer). Home Assistant therefore binds 0.0.0.0:8123. That is safe here
+# because the host firewall (/etc/nftables.conf, table inet home_firewall)
+# is default-drop and allows only 22, 53, 80, 443, 445, 1935 on both
+# tailscale0 and 192.0.2.0/24. Port 8123 is dropped on every interface.
+#
+# The only path in is Caddy on :443, proxying 127.0.0.1:8123.
+# See caddy/homeassistant.caddy.
+#
+# Docs: https://www.home-assistant.io/installation/linux#install-home-assistant-container
+
+services:
+  homeassistant:
+    container_name: homeassistant
+    image: ghcr.io/home-assistant/home-assistant:stable
+    restart: unless-stopped
+    network_mode: host
+
+    environment:
+      TZ: UTC
+      # Keeps Python from buffering, so `docker logs` shows events as they
+      # happen rather than in bursts. Matters when debugging a discovery
+      # problem at 2am.
+      PYTHONUNBUFFERED: "1"
+
+    volumes:
+      - ./config:/config
+      - /etc/localtime:/etc/localtime:ro
+      # Required for the Bluetooth integration to reach the host adapter.
+      #
+      # The Pi's UART adapter (hci0) ships soft-blocked, so out of the box
+      # Home Assistant finds it in sysfs, tries to scan, and fails roughly
+      # four times a minute with:
+      #     AttributeError: 'NoneType' object has no attribute 'send'
+      #     hci0 (00:00:00:00:00:00): Failed to force stop scanner
+      #
+      # Two commands fix it for good:
+      #     sudo systemctl enable --now bluetooth   # starts bluez, clears the block
+      #     sudo hciconfig hci0 up                  # confirm: UP RUNNING
+      #
+      # Verify after a reboot too — the soft block can come back if bluez is
+      # not enabled, because nothing else clears it.
+      - /run/dbus:/run/dbus:ro
+
+    # --- hardening -------------------------------------------------------
+    # Enforced Pi 5 RAM budget (PLAN.md §1A): sum(mem_limit) <= 5.12 GiB.
+    # Live check 2026-12-03: cgroup_enable=memory cgroup_memory=1 IS now set in
+    # /boot/firmware/cmdline.txt on home-hub, but the live container reports
+    # Memory=0 until recreated with this compose file.
+    mem_limit: 1024m
+    memswap_limit: 1024m
+    deploy:
+      resources:
+        limits:
+          memory: 1024m
+          cpus: "2.0"
+
+    # Docker's default json-file driver grows without limit. Home Assistant
+    # is chatty, and the box is shared, so cap it.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    # --- health ----------------------------------------------------------
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8123/manifest.json',timeout=5)"
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 180s

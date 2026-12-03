@@ -1,0 +1,87 @@
+# Body Recovery Mode — Coarse GREEN/YELLOW/RED Band Only (Zero Raw Health PII)
+#
+# Feeds from lifeops/recovery_band_bridge.py publishing ONLY a 3-state enum
+# (`GREEN`, `YELLOW`, `RED`) onto Mosquitto topic `vigil/body/recovery_band`.
+#
+# Effects when band == RED:
+#   1. Evening circadian wind-down shifts 30 minutes earlier (22:00 instead of 22:30),
+#      enabling warm 2200K Adaptive Lighting sleep mode without touching Guest/Vacation.
+#   2. Morning Sonos spoken brief volume is capped at <= 0.20 (calm, low-key tone).
+
+mqtt:
+  sensor:
+    - name: "Body Recovery Band"
+      unique_id: body_recovery_band
+      state_topic: "vigil/body/recovery_band"
+      value_template: "{{ value_json.band | default('YELLOW') }}"
+      json_attributes_topic: "vigil/body/recovery_band"
+
+automation:
+  - id: recovery_red_early_wind_down
+    alias: "Recovery RED: Shift Circadian Wind-Down 30 Min Earlier (22:00)"
+    description: >
+      When coarse body recovery band is RED and House Mode is Home, turn on
+      warm dim Adaptive Lighting sleep mode at 22:00 (30 min before normal 22:30
+      auto-Sleep) and never override Guest or Vacation.
+    mode: single
+    trigger:
+      - platform: time
+        at: "22:00:00"
+    condition:
+      - condition: state
+        entity_id: sensor.body_recovery_band
+        state: "RED"
+      - condition: state
+        entity_id: input_select.house_mode
+        state: "Home"
+    action:
+      - if:
+          - condition: template
+            value_template: "{{ states['switch.adaptive_lighting_sleep_mode_main'] is not none }}"
+        then:
+          - service: switch.turn_on
+            target:
+              entity_id: switch.adaptive_lighting_sleep_mode_main
+      - service: script.silent_light_cue
+        data:
+          color: blue
+          flashes: 1
+
+script:
+  morning_sonos_brief:
+    alias: "Morning Sonos Brief (Recovery-Aware Volume & Tone)"
+    description: >
+      Cap Sonos brief volume to <= 0.20 with calm pacing on RED recovery days
+      (<= 0.35 on GREEN/YELLOW days) and skip entirely if House Mode is Sleep or Away.
+    mode: single
+    fields:
+      target_player:
+        name: Sonos Player
+        default: media_player.lounge
+        selector:
+          entity:
+            domain: media_player
+      message:
+        name: Brief Text
+        required: true
+        selector:
+          text:
+    variables:
+      band: "{{ states('sensor.body_recovery_band') | default('YELLOW') }}"
+      max_vol: "{{ 0.20 if band == 'RED' else 0.35 }}"
+      prefix: "{{ 'Recovery day — keep it light. ' if band == 'RED' else '' }}"
+    sequence:
+      - condition: state
+        entity_id: input_select.house_mode
+        state: "Home"
+      - service: media_player.volume_set
+        target:
+          entity_id: "{{ target_player | default('media_player.lounge') }}"
+        data:
+          volume_level: "{{ max_vol | float }}"
+      - service: tts.speak
+        target:
+          entity_id: tts.piper
+        data:
+          media_player_entity_id: "{{ target_player | default('media_player.lounge') }}"
+          message: "{{ prefix }}{{ message }}"

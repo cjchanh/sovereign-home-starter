@@ -1,0 +1,49 @@
+# Home Assistant — Caddy site block.
+#
+# APPEND this to the existing Caddyfile on the Pi:
+#     ~/vigil/infra/auth/Caddyfile
+# then reload Caddy:
+#     docker exec vigil-caddy caddy reload --config /etc/caddy/Caddyfile
+#
+# The existing Caddyfile already opens with:
+#     { admin off; local_certs }
+# so `tls internal` matches the rest of the setup and needs no extra config.
+#
+# ---------------------------------------------------------------------------
+# WHY THERE IS NO forward_auth HERE
+# ---------------------------------------------------------------------------
+# Every other site on this box sits behind Authelia. Home Assistant must not.
+# Authelia in front of HA breaks three things:
+#   1. The Home Assistant companion app, which authenticates with its own
+#      long-lived refresh token and cannot complete an Authelia redirect.
+#   2. The MCP OAuth flow, which the agent needs to reach /api/mcp.
+#   3. Webhook and event-stream endpoints, which have no browser session.
+#
+# Access control for HA is therefore: the tailnet, plus Home Assistant's own
+# login. Nothing is exposed to the public internet.
+#
+# ---------------------------------------------------------------------------
+# WHY 8123 IS NEVER OPENED
+# ---------------------------------------------------------------------------
+# Home Assistant binds 0.0.0.0:8123 (host networking, needed for discovery).
+# The host firewall is default-drop and allows only 22, 53, 80, 443, 445 and
+# 1935 on tailscale0 and 192.0.2.0/24. So 8123 is dropped on every interface,
+# including the LAN, with no firewall change required.
+#
+# Caddy runs with network_mode: host, so 127.0.0.1 below is the Pi's loopback,
+# which the firewall accepts unconditionally.
+
+https://ha.home.arpa {
+	tls internal
+
+	reverse_proxy 127.0.0.1:8123 {
+		# flush_interval -1 disables response buffering. Home Assistant
+		# streams events over a websocket and over SSE; buffering makes
+		# the frontend look frozen and stalls long-lived MCP sessions.
+		flush_interval -1
+
+		# Caddy upgrades websockets automatically. These headers are
+		# passed through so HA can log the real client address.
+		header_up X-Real-IP {remote_host}
+	}
+}

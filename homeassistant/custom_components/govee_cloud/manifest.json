@@ -1,0 +1,10 @@
+{
+  "domain": "govee_cloud",
+  "name": "Govee Cloud",
+  "version": "0.1.0",
+  "documentation": "https://openapi.api.govee.com/",
+  "dependencies": [],
+  "codeowners": [],
+  "requirements": [],
+  "iot_class": "cloud_polling"
+}

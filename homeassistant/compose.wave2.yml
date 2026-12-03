@@ -1,0 +1,77 @@
+# Wave 2 & Wave 3 (Profile-Gated) Sibling Services for home-hub
+#
+# RAM budget compliance (PLAN.md §1A):
+#   - music-assistant: 640m
+#   - beszel:          128m
+#   - zigbee2mqtt:     256m (profiles: ["wave3"] — OFF until Tier A USB dongle arrives)
+#   - NetAlertX:       EXPLICITLY DROPPED (saves ~768 MiB; Pi-hole + beszel cover LAN/metrics)
+#
+# Port map compliance (PLAN.md §1B — zero collisions with live ss -tulnp):
+#   - 127.0.0.1:8095 / 8097 -> music-assistant
+#   - 127.0.0.1:8090        -> beszel
+#   - 127.0.0.1:8098:8080   -> zigbee2mqtt (NOT :8080 Pi-hole, NOT :8099 tv-dashboard)
+
+services:
+  music-assistant:
+    container_name: music-assistant
+    image: ghcr.io/music-assistant/server:stable
+    restart: unless-stopped
+    # Host networking lets Music Assistant reach local HA (127.0.0.1:8123) and
+    # lets LAN Sonos speakers fetch audio streams on TCP :8097. Allow Sonos LAN
+    # IPs to TCP :8097 in /etc/nftables.conf (keep :8095 behind Caddy/Tailnet).
+    network_mode: host
+    environment:
+      TZ: UTC
+    volumes:
+      - ./music-assistant:/data
+    mem_limit: 640m
+    memswap_limit: 640m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  beszel:
+    container_name: beszel
+    image: henrygd/beszel:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8090"
+    environment:
+      TZ: UTC
+    volumes:
+      - ./beszel_data:/beszel_data
+    mem_limit: 128m
+    memswap_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  zigbee2mqtt:
+    profiles:
+      - wave3
+    container_name: zigbee2mqtt
+    image: koenkk/zigbee2mqtt:latest
+    restart: unless-stopped
+    # Host :8098 maps to container :8080 so it never collides with Pi-hole (:8080)
+    # or tv-dashboard (:8099).
+    ports:
+      - "127.0.0.1:8098:8080"
+    # HARDWARE REQUIREMENT: Connect the Zigbee coordinator via a 50cm+ USB 2.0
+    # extension cable to keep the 2.4 GHz radio away from Pi 5 USB 3.0 EMI.
+    devices:
+      - "/dev/serial/by-id/REPLACE_WITH_ZIGBEE_DONGLE_ID:/dev/ttyACM0"
+    environment:
+      TZ: UTC
+    volumes:
+      - ./zigbee2mqtt:/app/data
+    mem_limit: 256m
+    memswap_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

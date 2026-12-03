@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.0",
+  "default_action": "deny",
+  "enums": {
+    "house_mode": [
+      "Home",
+      "Away",
+      "Sleep",
+      "Guest",
+      "Vacation"
+    ],
+    "forbid_domains": [
+      "lock",
+      "alarm_control_panel",
+      "cover",
+      "siren",
+      "shell_command",
+      "homeassistant",
+      "hassio",
+      "script",
+      "automation",
+      "rest_command",
+      "switch"
+    ]
+  },
+  "notes": "Deterministic actuator gate policy (HARDENING.md §2.1). The model proposes; code disposes. Privileged physical entities stay empty until explicitly allowlisted after Wave 4 sign-off.",
+  "zero_tool_origins": [
+    "ha-llmvision",
+    "camera_ocr"
+  ],
+  "safe_origins": [
+    "llm",
+    "ha-mcp",
+    "voice",
+    "mqtt",
+    "webhook",
+    "human_biometric_ui"
+  ],
+  "privileged_origins": [
+    "human_biometric_ui"
+  ],
+  "forbid_domains": [
+    "lock",
+    "alarm_control_panel",
+    "cover",
+    "siren",
+    "shell_command",
+    "homeassistant",
+    "hassio",
+    "script",
+    "automation",
+    "rest_command",
+    "switch"
+  ],
+  "safe_domain_services": {
+    "light": [
+      "turn_on",
+      "turn_off",
+      "toggle"
+    ],
+    "media_player": [
+      "media_play",
+      "media_pause",
+      "volume_set"
+    ],
+    "input_select": [
+      "select_option"
+    ],
+    "climate": [
+      "set_temperature"
+    ]
+  },
+  "safe_constraints": {
+    "input_select": {
+      "allowed_entities": [
+        "input_select.house_mode"
+      ],
+      "allowed_options": [
+        "Home",
+        "Away",
+        "Sleep",
+        "Guest",
+        "Vacation"
+      ]
+    },
+    "climate": {
+      "min_temp_f": 60.0,
+      "max_temp_f": 78.0,
+      "min_temp_c": 15.5,
+      "max_temp_c": 25.5
+    },
+    "media_player": {
+      "max_volume_level": 0.65
+    }
+  },
+  "privileged_domain_services": {
+    "lock": [
+      "lock",
+      "unlock"
+    ],
+    "alarm_control_panel": [
+      "alarm_arm_home",
+      "alarm_arm_away",
+      "alarm_disarm"
+    ],
+    "cover": [
+      "open_cover",
+      "close_cover"
+    ]
+  },
+  "privileged_entities": [],
+  "confirmation": {
+    "ttl_seconds": 60,
+    "max_future_skew_seconds": 5,
+    "cooldown_seconds": 10
+  }
+}

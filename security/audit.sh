@@ -24,9 +24,16 @@ sshd_cfg="/etc/ssh/sshd_config"
 if [ ! -r "$sshd_cfg" ]; then
   _skip "sshd_config not readable (not Linux, no SSH server, or needs sudo)"
 else
-  # last active (non-commented) directive wins in sshd_config
-  pw_val="$(grep -E '^\s*PasswordAuthentication\s+' "$sshd_cfg" | awk '{print $2}' | tail -1 | _lower)"
-  root_val="$(grep -E '^\s*PermitRootLogin\s+' "$sshd_cfg" | awk '{print $2}' | tail -1 | _lower)"
+  # OpenSSH uses FIRST-match-wins across drop-ins (/etc/ssh/sshd_config.d/*.conf) then sshd_config.
+  sshd_sources=()
+  if [ -d /etc/ssh/sshd_config.d ]; then
+    for dropin in /etc/ssh/sshd_config.d/*.conf; do
+      [ -r "$dropin" ] && sshd_sources+=("$dropin")
+    done
+  fi
+  sshd_sources+=("$sshd_cfg")
+  pw_val="$(awk 'BEGIN{IGNORECASE=1} /^[[:space:]]*PasswordAuthentication([[:space:]]+|=)/{sub(/^[[:space:]]*PasswordAuthentication([[:space:]]+|=)/,""); print tolower($1); exit}' "${sshd_sources[@]}" 2>/dev/null || true)"
+  root_val="$(awk 'BEGIN{IGNORECASE=1} /^[[:space:]]*PermitRootLogin([[:space:]]+|=)/{sub(/^[[:space:]]*PermitRootLogin([[:space:]]+|=)/,""); print tolower($1); exit}' "${sshd_sources[@]}" 2>/dev/null || true)"
 
   if [ "$pw_val" = "no" ]; then
     _pass "PasswordAuthentication no"
@@ -46,10 +53,22 @@ else
 fi
 echo
 
-# -- 2. ufw -------------------------------------------------------------------
-echo "2. ufw firewall"
-if ! command -v ufw >/dev/null 2>&1; then
-  _skip "ufw not installed (not Debian/Ubuntu, or not yet set up)"
+# -- 2. Host firewall (nftables or ufw) ---------------------------------------
+echo "2. Host firewall (nftables or ufw)"
+if command -v nft >/dev/null 2>&1 && systemctl is-active --quiet nftables 2>/dev/null; then
+  nft_rc=0
+  nft_out="$(sudo -n nft list ruleset 2>/dev/null)" || nft_rc=$?
+  if [ "$nft_rc" -ne 0 ]; then
+    _skip "nftables needs root to inspect ruleset — re-run with: sudo ./security/audit.sh"
+  elif [ -z "$nft_out" ]; then
+    _fail "nftables ruleset is empty — no firewall policy enforced"
+  elif echo "$nft_out" | grep -qE 'hook[[:space:]]+input[^;]*policy[[:space:]]+drop'; then
+    _pass "nftables active with input hook policy drop"
+  else
+    _fail "nftables active but input hook policy is not drop"
+  fi
+elif ! command -v ufw >/dev/null 2>&1; then
+  _skip "neither nftables nor ufw active/installed (not Linux, or not yet set up)"
 else
   # -n: never prompt for a password. If we can't read status, SKIP (can't-check)
   # rather than FAIL (which would wrongly look like the firewall is off).
@@ -76,7 +95,7 @@ echo "3. fail2ban"
 if ! command -v fail2ban-client >/dev/null 2>&1 && ! pgrep fail2ban >/dev/null 2>&1; then
   _skip "fail2ban not installed — optional; install with: sudo apt install fail2ban"
 else
-  if systemctl is-active --quiet fail2ban 2>/dev/null || pgrep -x fail2ban >/dev/null 2>&1; then
+  if systemctl is-active --quiet fail2ban 2>/dev/null || pgrep -x fail2ban-server >/dev/null 2>&1; then
     _pass "fail2ban running"
   else
     _fail "fail2ban installed but not running — run: sudo systemctl enable --now fail2ban"
@@ -123,21 +142,31 @@ if [ "$any_secret_found" -eq 0 ]; then
 fi
 echo
 
-# -- 6. Frigate ports bound to loopback ---------------------------------------
-echo "6. Frigate port bindings (docker-compose.yml)"
-compose_file="$here/docker-compose.yml"
-if [ ! -f "$compose_file" ]; then
-  _skip "docker-compose.yml not found"
-else
-  # published port lines (- "5000:5000") that are NOT prefixed with 127.0.0.1
-  bad_ports="$(grep -E '^\s*-\s+"?[0-9]' "$compose_file" | grep -v '127\.0\.0\.1' || true)"
+# -- 6. Compose port bindings (root + homeassistant + wave2) ------------------
+echo "6. Compose port bindings (loopback check)"
+compose_files=(
+  "$here/docker-compose.yml"
+  "$here/homeassistant/docker-compose.yml"
+  "$here/homeassistant/compose.wave2.yml"
+  "$here/nvr/docker-compose.home-hub.yml"
+)
+found_compose=0
+for compose_file in "${compose_files[@]}"; do
+  [ ! -f "$compose_file" ] && continue
+  found_compose=1
+  rel_name="${compose_file#$here/}"
+  # published port lines (single/double/unquoted or IPv6 wildcard) NOT bound to 127.0.0.1: or [::1]:
+  bad_ports="$(sed 's/#.*$//' "$compose_file" | grep -E '^[[:space:]]*-[[:space:]]+["'"'"']?(\[?[0-9:]|\[::\])' | grep -vE '^[[:space:]]*-[[:space:]]+["'"'"']?(127\.0\.0\.1:|\[::1\]:)' || true)"
   if [ -z "$bad_ports" ]; then
-    _pass "all published ports are bound to 127.0.0.1"
+    _pass "$rel_name: all published ports are bound to 127.0.0.1"
   else
-    _fail "port(s) not bound to 127.0.0.1 — this exposes services to the LAN:"
+    _fail "$rel_name: port(s) not bound to 127.0.0.1 — this exposes services to the LAN:"
     echo "$bad_ports" | sed 's/^/         /'
-    echo "       Fix: prefix each port with '127.0.0.1:', e.g. '127.0.0.1:5000:5000'"
+    echo "       Fix: prefix each port with '127.0.0.1:', e.g. '127.0.0.1:8971:8971'"
   fi
+done
+if [ "$found_compose" -eq 0 ]; then
+  _skip "no docker-compose files found"
 fi
 echo
 
@@ -146,9 +175,12 @@ echo "7. Tailscale funnel (should be off)"
 if ! command -v tailscale >/dev/null 2>&1; then
   _skip "tailscale not installed"
 else
-  funnel_out="$(tailscale funnel status 2>/dev/null || true)"
+  funnel_rc=0
+  funnel_out="$(tailscale funnel status 2>/dev/null)" || funnel_rc=$?
   # An active funnel prints the public https:// URL(s) it serves.
-  if echo "$funnel_out" | grep -qE 'https://'; then
+  if [ "$funnel_rc" -ne 0 ]; then
+    _skip "tailscale funnel status unavailable (daemon stopped or needs login)"
+  elif echo "$funnel_out" | grep -qE 'https://'; then
     _fail "tailscale funnel appears active — this exposes services to the PUBLIC internet"
     echo "$funnel_out" | sed 's/^/         /'
     echo "       Fix: sudo tailscale funnel reset"
@@ -163,7 +195,7 @@ echo "8. Listeners on 0.0.0.0 / ::"
 if ! command -v ss >/dev/null 2>&1; then
   _skip "ss not found — install iproute2 or check with: netstat -tulpn"
 else
-  exposed="$(ss -tulpn 2>/dev/null | grep -E '0\.0\.0\.0:|:::' | grep -v '127\.' | grep -v '::1' || true)"
+  exposed="$(ss -tulpn 2>/dev/null | awk 'NR>1 && ($5 ~ /^(0\.0\.0\.0|\*|::|\[::\]):/) && ($5 !~ /^(127\.|\[::1\]:)/)' || true)"
   if [ -z "$exposed" ]; then
     _pass "no world-reachable listeners found"
   else

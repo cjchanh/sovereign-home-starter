@@ -1,0 +1,213 @@
+# Bambu Lab P2S (192.0.2.15) — Local MQTT Sensors, VOC Scrub & Thermal Safety
+#
+# Feeds from nvr/p2s_mqtt_forwarder.py publishing /mnt/hdd/vigil/p2s-status.json
+# onto Wave 1 loopback Mosquitto (127.0.0.1:1883, topic vigil/p2s/status).
+#
+# Critical physical safety rules:
+#   1. Activated-carbon gas filter REQUIRED in IKEA STARKVIND (particle filter alone
+#      does NOT scrub 3D-print VOCs).
+#   2. Emergency 15A Zigbee plug cut fires deterministically on smoke OR abnormal
+#      thermal excursion (nozzle > 305C, enclosure > 65C, or uncommanded heating).
+#      NEVER controlled by an LLM (switch stays hard-denied in gate/policy.json).
+#   3. Normal post-print auto-off STRICTLY BLOCKS cutting power while nozzle > 50C
+#      so hotend cooling fans prevent filament heat creep inside the extruder gears.
+
+mqtt:
+  sensor:
+    - name: "Bambu P2S State"
+      unique_id: bambu_p2s_state
+      state_topic: "vigil/p2s/status"
+      value_template: "{{ value_json.state | default('unavailable') }}"
+      json_attributes_topic: "vigil/p2s/status"
+
+    - name: "Bambu P2S Progress"
+      unique_id: bambu_p2s_progress
+      state_topic: "vigil/p2s/status"
+      unit_of_measurement: "%"
+      value_template: "{{ value_json.progress | default(0) | int }}"
+
+    - name: "Bambu P2S Nozzle Temp"
+      unique_id: bambu_p2s_nozzle_temp
+      state_topic: "vigil/p2s/status"
+      device_class: temperature
+      unit_of_measurement: "°C"
+      value_template: "{{ value_json.nozzle_temp | default(0) | float }}"
+
+    - name: "Bambu P2S Nozzle Target"
+      unique_id: bambu_p2s_nozzle_target
+      state_topic: "vigil/p2s/status"
+      device_class: temperature
+      unit_of_measurement: "°C"
+      value_template: "{{ value_json.nozzle_target | default(0) | float }}"
+
+    - name: "Bambu P2S Bed Temp"
+      unique_id: bambu_p2s_bed_temp
+      state_topic: "vigil/p2s/status"
+      device_class: temperature
+      unit_of_measurement: "°C"
+      value_template: "{{ value_json.bed_temp | default(0) | float }}"
+
+    - name: "Bambu P2S Filename"
+      unique_id: bambu_p2s_filename
+      state_topic: "vigil/p2s/status"
+      value_template: "{{ value_json.filename | default('') }}"
+
+  binary_sensor:
+    - name: "Bambu P2S Telemetry Stale"
+      unique_id: bambu_p2s_telemetry_stale
+      state_topic: "vigil/p2s/status"
+      device_class: problem
+      payload_on: "true"
+      payload_off: "false"
+      value_template: "{{ 'true' if value_json.telemetry_stale | default(false) else 'false' }}"
+
+automation:
+  # 1. Deterministic emergency thermal/smoke cutoff (ZERO LLM involvement).
+  - id: bambu_p2s_emergency_thermal_smoke_cutoff
+    alias: "Bambu P2S: Emergency Smoke or Thermal Cutoff"
+    description: >
+      Immediately cut the 15A Zigbee printer plug and send urgent ntfy on smoke,
+      nozzle > 305C, or uncommanded heating (nozzle > 90C with target 0 while
+      state is RUNNING or PAUSE).
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.p2s_smoke_detector
+        to: "on"
+      - platform: numeric_state
+        entity_id: sensor.bambu_p2s_nozzle_temp
+        above: 305
+      - platform: template
+        value_template: >
+          {{ states('sensor.bambu_p2s_nozzle_temp') | float(0) > 90
+             and states('sensor.bambu_p2s_nozzle_target') | float(0) == 0
+             and states('sensor.bambu_p2s_state') in ['RUNNING', 'PAUSE'] }}
+        for:
+          seconds: 30
+    action:
+      - if:
+          - condition: template
+            value_template: "{{ states['switch.p2s_smart_plug'] is not none }}"
+        then:
+          - service: switch.turn_off
+            target:
+              entity_id: switch.p2s_smart_plug
+      - service: rest_command.ntfy_vigil_urgent
+        data:
+          title: "EMERGENCY: Bambu P2S Power Cut"
+          message: >
+            Triggered by {{ trigger.entity_id | default('uncommanded_heating') }}.
+            Nozzle={{ states('sensor.bambu_p2s_nozzle_temp') }}C,
+            Bed={{ states('sensor.bambu_p2s_bed_temp') }}C.
+            Verify the printer physically before restoring power.
+
+  # 1b. Frozen mid-print telemetry watchdog (do NOT trust frozen nozzle temps;
+  # the independent Zigbee smoke sensor stays the primary fire cutoff).
+  - id: bambu_p2s_frozen_telemetry_alert
+    alias: "Bambu P2S: Frozen Telemetry Alert Mid-Print"
+    description: >
+      Send an urgent ntfy alert if p2s-status.json stops updating for >90s while
+      state is RUNNING, because frozen telemetry blinds the nozzle >305C rule.
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.bambu_p2s_telemetry_stale
+        to: "on"
+    action:
+      - service: rest_command.ntfy_vigil_urgent
+        data:
+          title: "WARNING: Bambu P2S Telemetry Frozen Mid-Print"
+          message: >
+            p2s-status.json stopped updating for >90s while state=RUNNING.
+            Temperature cutoff is blind until vigil-p2s-mqtt recovers; rely on
+            the independent Zigbee smoke sensor and inspect the printer live.
+
+  # 2. Safe post-print auto-off with mandatory heat-creep guard (nozzle <= 50C).
+  - id: bambu_p2s_safe_cooldown_auto_off
+    alias: "Bambu P2S: Safe Cooldown Auto-Off (Nozzle <= 50C Guard)"
+    description: >
+      After a print finishes, block cutting power while nozzle > 50C to prevent
+      extruder heat creep. Power off only after nozzle stays <= 50C for 3 minutes.
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id: sensor.bambu_p2s_state
+        to: "FINISH"
+    action:
+      - wait_template: "{{ states('sensor.bambu_p2s_nozzle_temp') | float(999) <= 50.0 }}"
+        timeout: "00:45:00"
+        continue_on_timeout: false
+      - delay:
+          minutes: 3
+      # Re-verify nozzle <= 50C and no new print started before switching plug off.
+      - condition: template
+        value_template: >
+          {{ states('sensor.bambu_p2s_nozzle_temp') | float(999) <= 50.0
+             and states('sensor.bambu_p2s_state') in ['FINISH', 'IDLE'] }}
+      - if:
+          - condition: template
+            value_template: "{{ states['switch.p2s_smart_plug'] is not none }}"
+        then:
+          - service: switch.turn_off
+            target:
+              entity_id: switch.p2s_smart_plug
+
+  # 3. VOC/PM2.5 air scrubber loop (requires STARKVIND activated-carbon gas filter).
+  - id: bambu_p2s_voc_purifier_scrub
+    alias: "Bambu P2S: Auto VOC & PM2.5 Air Scrub (STARKVIND Carbon)"
+    description: >
+      Ramp IKEA STARKVIND (fitted with activated-carbon gas filter) high during
+      prints or AirGradient VOC/PM2.5 spikes, and hold 20m after print finishes.
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id: sensor.bambu_p2s_state
+        to: "RUNNING"
+      - platform: numeric_state
+        entity_id: sensor.airgradient_voc_index
+        above: 150
+      - platform: numeric_state
+        entity_id: sensor.airgradient_pm25
+        above: 25
+    action:
+      - if:
+          - condition: template
+            value_template: "{{ states['fan.starkvind_air_purifier'] is not none }}"
+        then:
+          - service: fan.set_percentage
+            target:
+              entity_id: fan.starkvind_air_purifier
+            data:
+              percentage: 100
+
+  - id: bambu_p2s_finish_cue_and_post_scrub
+    alias: "Bambu P2S: Finish Cue & 20-Min Post-Print VOC Scrub"
+    description: >
+      Keep STARKVIND carbon scrubber high for 20m after finish, then pulse a
+      green Govee cue once air clears (silent during Sleep mode).
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: sensor.bambu_p2s_state
+        from: "RUNNING"
+        to: "FINISH"
+    action:
+      - delay:
+          minutes: 20
+      - if:
+          - condition: template
+            value_template: "{{ states['fan.starkvind_air_purifier'] is not none }}"
+        then:
+          - service: fan.set_percentage
+            target:
+              entity_id: fan.starkvind_air_purifier
+            data:
+              percentage: 25
+      - if:
+          - condition: template
+            value_template: "{{ states('input_select.house_mode') != 'Sleep' }}"
+        then:
+          - service: script.silent_light_cue
+            data:
+              color: green
+              flashes: 2

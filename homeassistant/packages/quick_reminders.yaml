@@ -1,0 +1,92 @@
+# Context-Gated Quick Reminders — Hard Cap of 3 Proactive Nudges/Day
+#
+# Prevents ADHD alert fatigue: non-urgent Watch/iOS quick captures stay held
+# until House Mode == Home AND Mac mic is idle (`input_boolean.mac_mic_active == off`),
+# capped strictly at 3 proactive nudges per calendar day.
+
+input_boolean:
+  mac_mic_active:
+    name: Mac Microphone Active
+    initial: false
+    icon: mdi:microphone
+
+counter:
+  proactive_nudges_today:
+    name: Proactive Nudges Sent Today
+    initial: 0
+    minimum: 0
+    maximum: 3
+    step: 1
+    restore: true
+
+automation:
+  - id: proactive_nudges_midnight_reset
+    alias: "Reminders: Reset Daily Proactive Nudge Counter at Midnight"
+    mode: single
+    trigger:
+      - platform: time
+        at: "00:00:00"
+    action:
+      - service: counter.reset
+        target:
+          entity_id: counter.proactive_nudges_today
+
+script:
+  deliver_context_nudge:
+    alias: "Deliver Context-Gated Nudge (Max 3/Day)"
+    description: >
+      Deliver one non-urgent quick reminder ONLY when House Mode is Home,
+      Mac mic is idle, and fewer than 3 proactive nudges have fired today.
+    mode: queued
+    max: 3
+    fields:
+      title:
+        name: Nudge Title
+        required: true
+        selector:
+          text:
+      message:
+        name: Nudge Message
+        required: true
+        selector:
+          text:
+      channel:
+        name: Nudge Channel (Shared 3/Day Budget)
+        default: watch
+        selector:
+          select:
+            options:
+              - digest
+              - sonos
+              - govee
+              - watch
+      cue_color:
+        name: Accent Cue Color
+        default: blue
+        selector:
+          select:
+            options:
+              - blue
+              - green
+              - red
+    sequence:
+      - condition: state
+        entity_id: input_select.house_mode
+        state: "Home"
+      - condition: state
+        entity_id: input_boolean.mac_mic_active
+        state: "off"
+      - condition: numeric_state
+        entity_id: counter.proactive_nudges_today
+        below: 3
+      - service: counter.increment
+        target:
+          entity_id: counter.proactive_nudges_today
+      - service: rest_command.ntfy_vigil_digest
+        data:
+          title: "{{ title }}"
+          message: "{{ message }}"
+      - service: script.silent_light_cue
+        data:
+          color: "{{ cue_color | default('blue') }}"
+          flashes: 1

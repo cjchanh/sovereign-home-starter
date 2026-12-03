@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0",
+  "deprecated": true,
+  "superseded_by": "wires/canonical_id_map.json",
+  "inventory_owner": "inventory-service",
+  "naming_standard": "nomen",
+  "notes": "DEPRECATED compatibility shim superseded by wires/canonical_id_map.json. Homebox is retired in favor of inventory-service + homeassistant/tools/inventory.py. Keeps portable Nomen room/shelf zones with ZERO millimeter XYZ coordinates.",
+  "zone_pattern": "^home\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$",
+  "enums": {
+    "recovery_band": [
+      "GREEN",
+      "YELLOW",
+      "RED"
+    ],
+    "homebox_zones": [
+      "home.kitchen.pantry_top",
+      "home.kitchen.under_sink",
+      "home.office.rack_b",
+      "home.office.desk_cables",
+      "home.office.p2s_filaments",
+      "home.closet.tote_01",
+      "home.closet.tools_bin",
+      "home.bedroom.nightstand"
+    ]
+  },
+  "zones": [
+    {
+      "zone_id": "home.kitchen.pantry_top",
+      "ha_area": "Kitchen",
+      "label": "Kitchen Pantry Top Shelf"
+    },
+    {
+      "zone_id": "home.kitchen.under_sink",
+      "ha_area": "Kitchen",
+      "label": "Kitchen Under Sink"
+    },
+    {
+      "zone_id": "home.office.rack_b",
+      "ha_area": "Den",
+      "label": "Office Hardware Rack B"
+    },
+    {
+      "zone_id": "home.office.desk_cables",
+      "ha_area": "Den",
+      "label": "Desk Cables & Adapters Bin"
+    },
+    {
+      "zone_id": "home.office.p2s_filaments",
+      "ha_area": "Den",
+      "label": "Bambu P2S Filament Dry Box"
+    },
+    {
+      "zone_id": "home.closet.tote_01",
+      "ha_area": "Hallway",
+      "label": "Hallway Closet Tote 01"
+    },
+    {
+      "zone_id": "home.closet.tools_bin",
+      "ha_area": "Hallway",
+      "label": "Hand Tools & Fasteners Bin"
+    },
+    {
+      "zone_id": "home.bedroom.nightstand",
+      "ha_area": "Bedroom",
+      "label": "Bedroom Nightstand Drawer"
+    }
+  ]
+}

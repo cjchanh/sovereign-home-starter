@@ -1,0 +1,57 @@
+# Home Assistant runtime state — NEVER commit any of this.
+#
+# This file is the single most important piece of hardening in this directory.
+# Without it, the first time Home Assistant runs it writes control-plane
+# secrets into a tracked path.
+#
+# What lives in config/ that must never reach a remote:
+#
+#   .storage/            refresh tokens, integration credentials, the MCP and
+#                        OAuth state, every user's auth record. Committing this
+#                        hands over control of the house.
+#   home-assistant_v2.db every state change ever recorded — device names, room
+#                        names, occupancy patterns, when you are awake.
+#   .cloud/              the Nabu Casa remote-UI credential, if ever enabled.
+#   secrets.yaml         anything you move out of configuration.yaml.
+
+# ── control plane ──────────────────────────────────────────────────────
+config/.storage/
+config/.cloud/
+config/.uuid
+config/.ha_run.lock
+
+# ── secrets ────────────────────────────────────────────────────────────
+config/secrets.yaml
+secrets.yaml
+
+# ── recorder database ──────────────────────────────────────────────────
+config/*.db
+config/*.db-*
+config/*.db-journal
+config/*.db-wal
+config/*.db-shm
+
+# ── logs ───────────────────────────────────────────────────────────────
+config/*.log
+config/*.log.*
+config/home-assistant.log*
+
+# ── environment files (credentials) ────────────────────────────────────
+# tools/govee.env holds the Govee Platform API key. tools/govee.env.example
+# is the tracked template that invites you to copy it into place — so the
+# copied file must be ignored, or the template is a trap rather than a help.
+#
+# The root .gitignore covers a file literally named `.env`; it does not cover
+# `govee.env`. Restated here so this directory is safe on its own.
+*.env
+*.env.*
+!*.env.example
+!*.env.template
+!*.env.sample
+
+# ── generated ──────────────────────────────────────────────────────────
+config/deps/
+config/tts/
+config/backups/
+__pycache__/
+*.pyc

@@ -1,0 +1,146 @@
+# Frigate 0.18 configuration for home-hub (Wave 1 — Renter-Safe, Non-PRC, Single-Producer)
+#
+# Copy to /opt/vigil/frigate/config.yml on home-hub.
+# Single-Producer Rule: ONLY vigil-mediamtx opens port 554 sockets to the 4 Tapo cameras.
+# Frigate pulls loopback RTSP from 127.0.0.1:18554 (authInternalUsers allows 127.0.0.1).
+# Steady-state storage: ~193 GB inside /mnt/hdd's 450 GB free (0 continuous 24/7 writes).
+
+mqtt:
+  enabled: true
+  host: 127.0.0.1
+  port: 1883
+  user: frigate
+  password: "{FRIGATE_MQTT_PASSWORD}"
+
+# Persist SQLite index on the host volume (/opt/vigil/frigate/db -> /config/db)
+# so container recreates never wipe recordings or event history.
+database:
+  path: /config/db/frigate.db
+
+# Explicitly silence embedded go2rtc listeners (1984 API, 8554 RTSP, 8555 WebRTC)
+# on network_mode: host so vigil-mediamtx stays the single stream relay with 0 unauth ports.
+go2rtc:
+  api:
+    listen: ""
+  rtsp:
+    listen: ""
+  webrtc:
+    listen: ""
+
+telemetry:
+  version_check: false
+
+semantic_search:
+  enabled: false
+
+face_recognition:
+  enabled: false
+
+lpr:
+  enabled: false
+
+genai:
+  enabled: false
+
+# Non-PRC detector policy:
+# - Default Wave 1 CPU ONNX: YOLOv9-t (Academia Sinica, Taiwan) or RF-DETR-nano (US, Apache-2.0).
+# - NEVER use PRC-origin D-FINE, Jina, Qwen, or PaddleOCR weights.
+# - Place the verified yolov9-t-320.onnx file under /opt/vigil/frigate/db/models/
+#   (mounted at /config/db/models/ inside the container), or switch to type: hailo8l
+#   once Wave 3 Tier A Pi AI HAT+ is installed.
+detectors:
+  onnx_cpu:
+    type: onnx
+
+model:
+  model_type: yolo-generic
+  width: 320
+  height: 320
+  input_tensor: nchw
+  input_pixel_format: rgb
+  input_dtype: float
+  path: /config/db/models/yolov9-t-320.onnx
+
+# Pi 5 (BCM2712) removed legacy Pi 4 h264_v4l2m2m hardware decode; use software
+# decode on 5 fps 640x360 sub-streams and stream-copy (-c copy) on main streams.
+ffmpeg:
+  input_args: preset-rtsp-restream
+
+detect:
+  enabled: true
+  fps: 5
+  width: 640
+  height: 360
+
+objects:
+  track:
+    - person
+    - car
+    - dog
+    - cat
+    - package
+
+record:
+  enabled: true
+  continuous:
+    days: 0
+  motion:
+    days: 3
+  alerts:
+    retain:
+      days: 14
+      mode: motion
+  detections:
+    retain:
+      days: 14
+      mode: motion
+
+snapshots:
+  enabled: true
+  retain:
+    default: 14
+
+cameras:
+  tapo_kitchen:
+    enabled: true
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:18554/tapo-kitchen_sub
+          roles:
+            - detect
+        - path: rtsp://127.0.0.1:18554/tapo-kitchen_main
+          roles:
+            - record
+
+  tapo_alley:
+    enabled: true
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:18554/tapo-alley_sub
+          roles:
+            - detect
+        - path: rtsp://127.0.0.1:18554/tapo-alley_main
+          roles:
+            - record
+
+  tapo_driveway:
+    enabled: true
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:18554/tapo-driveway_sub
+          roles:
+            - detect
+        - path: rtsp://127.0.0.1:18554/tapo-driveway_main
+          roles:
+            - record
+
+  tapo_courtyard:
+    enabled: true
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:18554/tapo-courtyard_sub
+          roles:
+            - detect
+        - path: rtsp://127.0.0.1:18554/tapo-courtyard_main
+          roles:
+            - record

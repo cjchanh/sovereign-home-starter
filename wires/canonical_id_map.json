@@ -1,0 +1,194 @@
+{
+  "schema": "home.canonical_id_map.v1",
+  "naming_standard": "nomen",
+  "inventory_owner": "inventory-service",
+  "device_census_owner": "homeassistant/tools/inventory.py",
+  "spatial_owner": "inventory-service/integrated/pal/spatial/floorplan.py",
+  "notes": "Single canonical 4-way ID map linking Nomen coordinates, Home Assistant entity_ids, Quartermaster bins, and 2D floorplan zones. Zero per-bin (X, Y, Z) coordinates; Homebox retired in favor of inventory-service.",
+  "nomen_pattern": "^home\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$",
+  "quartermaster_bin_pattern": "^qm\\.(bin|asset)\\.[a-z][a-z0-9_]*$",
+  "floorplan_zone_pattern": "^zone:[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$",
+  "enums": {
+    "recovery_band": [
+      "GREEN",
+      "YELLOW",
+      "RED"
+    ],
+    "house_mode": [
+      "Home",
+      "Away",
+      "Sleep",
+      "Guest",
+      "Vacation"
+    ],
+    "nomen_coordinates": [
+      "home.kitchen.pantry_top",
+      "home.kitchen.under_sink",
+      "home.kitchen.camera_main",
+      "home.exterior.camera_alley",
+      "home.exterior.camera_driveway",
+      "home.exterior.camera_courtyard",
+      "home.office.rack_b",
+      "home.office.desk_cables",
+      "home.office.p2s_filaments",
+      "home.office.bambu_p2s",
+      "home.closet.tote_01",
+      "home.closet.tools_bin",
+      "home.bedroom.nightstand",
+      "home.bedroom.sonos_pair",
+      "home.living_room.sonos_arc"
+    ]
+  },
+  "entries": [
+    {
+      "nomen_coordinate": "home.kitchen.pantry_top",
+      "ha_entity_id": "todo.grocery_reup",
+      "quartermaster_bin": "qm.bin.kitchen_pantry_top",
+      "floorplan_zone": "zone:kitchen.pantry_top",
+      "floorplan_section": "kitchen",
+      "ha_area": "Kitchen",
+      "owner_repo": "inventory-service",
+      "label": "Kitchen Pantry Top Shelf"
+    },
+    {
+      "nomen_coordinate": "home.kitchen.under_sink",
+      "ha_entity_id": null,
+      "quartermaster_bin": "qm.bin.kitchen_under_sink",
+      "floorplan_zone": "zone:kitchen.under_sink",
+      "floorplan_section": "kitchen",
+      "ha_area": "Kitchen",
+      "owner_repo": "inventory-service",
+      "label": "Kitchen Under Sink"
+    },
+    {
+      "nomen_coordinate": "home.kitchen.camera_main",
+      "ha_entity_id": "camera.tapo_kitchen",
+      "quartermaster_bin": "qm.asset.tapo_kitchen",
+      "floorplan_zone": "zone:kitchen.camera_main",
+      "floorplan_section": "kitchen",
+      "ha_area": "Kitchen",
+      "owner_repo": "sovereign-home-starter",
+      "label": "Kitchen Tapo 2K Camera"
+    },
+    {
+      "nomen_coordinate": "home.exterior.camera_alley",
+      "ha_entity_id": "camera.tapo_alley",
+      "quartermaster_bin": "qm.asset.tapo_alley",
+      "floorplan_zone": "zone:exterior.camera_alley",
+      "floorplan_section": "exterior",
+      "ha_area": "Exterior",
+      "owner_repo": "sovereign-home-starter",
+      "label": "Alley Tapo 2K Camera"
+    },
+    {
+      "nomen_coordinate": "home.exterior.camera_driveway",
+      "ha_entity_id": "camera.tapo_driveway",
+      "quartermaster_bin": "qm.asset.tapo_driveway",
+      "floorplan_zone": "zone:exterior.camera_driveway",
+      "floorplan_section": "exterior",
+      "ha_area": "Exterior",
+      "owner_repo": "sovereign-home-starter",
+      "label": "Driveway Tapo 2K Camera"
+    },
+    {
+      "nomen_coordinate": "home.exterior.camera_courtyard",
+      "ha_entity_id": "camera.tapo_courtyard",
+      "quartermaster_bin": "qm.asset.tapo_courtyard",
+      "floorplan_zone": "zone:exterior.camera_courtyard",
+      "floorplan_section": "exterior",
+      "ha_area": "Exterior",
+      "owner_repo": "sovereign-home-starter",
+      "label": "Courtyard Tapo 2K Camera"
+    },
+    {
+      "nomen_coordinate": "home.office.rack_b",
+      "ha_entity_id": null,
+      "quartermaster_bin": "qm.bin.office_rack_b",
+      "floorplan_zone": "zone:office.rack_b",
+      "floorplan_section": "den",
+      "ha_area": "Den",
+      "owner_repo": "inventory-service",
+      "label": "Office Hardware Rack B"
+    },
+    {
+      "nomen_coordinate": "home.office.desk_cables",
+      "ha_entity_id": null,
+      "quartermaster_bin": "qm.bin.office_desk_cables",
+      "floorplan_zone": "zone:office.desk_cables",
+      "floorplan_section": "den",
+      "ha_area": "Den",
+      "owner_repo": "inventory-service",
+      "label": "Desk Cables & Adapters Bin"
+    },
+    {
+      "nomen_coordinate": "home.office.p2s_filaments",
+      "ha_entity_id": null,
+      "quartermaster_bin": "qm.bin.office_p2s_filaments",
+      "floorplan_zone": "zone:office.p2s_filaments",
+      "floorplan_section": "den",
+      "ha_area": "Den",
+      "owner_repo": "inventory-service",
+      "label": "Bambu P2S Filament Dry Box"
+    },
+    {
+      "nomen_coordinate": "home.office.bambu_p2s",
+      "ha_entity_id": "sensor.bambu_p2s_state",
+      "quartermaster_bin": "qm.asset.bambu_p2s",
+      "floorplan_zone": "zone:office.bambu_p2s",
+      "floorplan_section": "den",
+      "ha_area": "Den",
+      "owner_repo": "gcode-physics-gate",
+      "label": "Bambu Lab P2S 3D Printer"
+    },
+    {
+      "nomen_coordinate": "home.closet.tote_01",
+      "ha_entity_id": null,
+      "quartermaster_bin": "qm.bin.closet_tote_01",
+      "floorplan_zone": "zone:closet.tote_01",
+      "floorplan_section": "hallway",
+      "ha_area": "Hallway",
+      "owner_repo": "inventory-service",
+      "label": "Hallway Closet Tote 01"
+    },
+    {
+      "nomen_coordinate": "home.closet.tools_bin",
+      "ha_entity_id": null,
+      "quartermaster_bin": "qm.bin.closet_tools_bin",
+      "floorplan_zone": "zone:closet.tools_bin",
+      "floorplan_section": "hallway",
+      "ha_area": "Hallway",
+      "owner_repo": "inventory-service",
+      "label": "Hand Tools & Fasteners Bin"
+    },
+    {
+      "nomen_coordinate": "home.bedroom.nightstand",
+      "ha_entity_id": null,
+      "quartermaster_bin": "qm.bin.bedroom_nightstand",
+      "floorplan_zone": "zone:bedroom.nightstand",
+      "floorplan_section": "bedroom",
+      "ha_area": "Bedroom",
+      "owner_repo": "inventory-service",
+      "label": "Bedroom Nightstand Drawer"
+    },
+    {
+      "nomen_coordinate": "home.bedroom.sonos_pair",
+      "ha_entity_id": "media_player.bedroom",
+      "quartermaster_bin": "qm.asset.sonos_bedroom_pair",
+      "floorplan_zone": "zone:bedroom.sonos_pair",
+      "floorplan_section": "bedroom",
+      "ha_area": "Bedroom",
+      "owner_repo": "sovereign-home-starter",
+      "label": "Bedroom Sonos Era 300 Stereo Pair"
+    },
+    {
+      "nomen_coordinate": "home.living_room.sonos_arc",
+      "ha_entity_id": "media_player.living_room",
+      "quartermaster_bin": "qm.asset.sonos_living_room_arc",
+      "floorplan_zone": "zone:living_room.sonos_arc",
+      "floorplan_section": "living_room",
+      "ha_area": "Living Room",
+      "owner_repo": "sovereign-home-starter",
+      "label": "Living Room Sonos Arc"
+    }
+  ]
+}

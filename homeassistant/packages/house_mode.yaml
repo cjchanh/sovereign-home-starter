@@ -1,0 +1,319 @@
+# House Mode State Machine — Zero-Touch Automation + Non-Fighting Actions
+#
+# Enable packages in homeassistant/config/configuration.yaml:
+#   homeassistant:
+#     packages: !include_dir_named packages
+#
+# Design:
+#   - Single source of truth: input_select.house_mode.
+#   - Zero-touch transitions:
+#       * Home/Away: driven automatically by person.owner (iPhone Wi-Fi + Tailscale + Bermuda BLE).
+#       * Sleep: triggers automatically when iPhone is charging after 22:30 AND living room
+#         occupancy is idle for >= 10 minutes.
+#       * Wake: returns Sleep -> Home when iPhone unplugs after 05:30 or room motion fires after 06:00.
+#   - Guest and Vacation are NEVER overwritten by automatic presence or sleep triggers;
+#     physical buttons (Lutron Aurora / IKEA Zigbee buttons) handle manual overrides and Guest mode.
+#   - Indoor camera privacy (tapo_kitchen): ON in Home, Guest, and Sleep; OFF in Away and Vacation.
+
+input_select:
+  house_mode:
+    name: House Mode
+    initial: Home
+    icon: mdi:home-account
+    options:
+      - Home
+      - Away
+      - Sleep
+      - Guest
+      - Vacation
+
+automation:
+  # --- Zero-touch state transitions -----------------------------------------
+  - id: house_mode_auto_away
+    alias: "House Mode: Auto Away on Departure"
+    description: >
+      Switch Home -> Away when Owner leaves (Wi-Fi/Tailscale/Bermuda tracker not_home for 5m).
+      Never overrides Guest or Vacation.
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: person.owner
+        to: "not_home"
+        for:
+          minutes: 5
+    condition:
+      - condition: state
+        entity_id: input_select.house_mode
+        state:
+          - "Home"
+          - "Sleep"
+    action:
+      - service: input_select.select_option
+        target:
+          entity_id: input_select.house_mode
+        data:
+          option: "Away"
+
+  - id: house_mode_auto_home
+    alias: "House Mode: Auto Home on Arrival"
+    description: >
+      Switch Away -> Home when Owner arrives (person.owner becomes home).
+      Never overrides Guest or Vacation.
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: person.owner
+        to: "home"
+    condition:
+      - condition: state
+        entity_id: input_select.house_mode
+        state: "Away"
+    action:
+      - service: input_select.select_option
+        target:
+          entity_id: input_select.house_mode
+        data:
+          option: "Home"
+
+  - id: house_mode_auto_sleep
+    alias: "House Mode: Auto Sleep (iPhone Charging After 22:30 + Idle Living Room)"
+    description: >
+      Switch Home -> Sleep automatically when iPhone is charging after 22:30
+      and living room presence is off for at least 10 minutes.
+      Never overrides Guest or Vacation.
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: sensor.owner_iphone_battery_state
+        to: "Charging"
+        for:
+          minutes: 2
+      - platform: state
+        entity_id: binary_sensor.living_room_presence
+        to: "off"
+        for:
+          minutes: 10
+      - platform: time
+        at: "22:30:00"
+    condition:
+      - condition: state
+        entity_id: input_select.house_mode
+        state: "Home"
+      - condition: time
+        after: "22:30:00"
+        before: "04:00:00"
+      - condition: state
+        entity_id: sensor.owner_iphone_battery_state
+        state: "Charging"
+      - condition: template
+        value_template: >
+          {% set lr = states['binary_sensor.living_room_presence'] %}
+          {{ lr is none or (lr.state == 'off' and (now() - lr.last_changed).total_seconds() >= 600) }}
+    action:
+      - service: input_select.select_option
+        target:
+          entity_id: input_select.house_mode
+        data:
+          option: "Sleep"
+
+  - id: house_mode_auto_wake
+    alias: "House Mode: Auto Wake (Sleep -> Home)"
+    description: >
+      Return Sleep -> Home when iPhone unplugs after 05:30 or kitchen/living motion fires after 06:00.
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: sensor.owner_iphone_battery_state
+        from: "Charging"
+      - platform: state
+        entity_id: binary_sensor.living_room_presence
+        to: "on"
+    condition:
+      - condition: state
+        entity_id: input_select.house_mode
+        state: "Sleep"
+      - condition: time
+        after: "05:30:00"
+        before: "12:00:00"
+    action:
+      - service: input_select.select_option
+        target:
+          entity_id: input_select.house_mode
+        data:
+          option: "Home"
+
+  # --- Mode action handlers (react to house_mode only; never mutate it) -----
+  - id: house_mode_enter_sleep
+    alias: "House Mode: Enter Sleep"
+    description: >
+      Cap Sonos group volume <= 0.25, enable Adaptive Lighting sleep mode,
+      and ensure the indoor kitchen camera privacy mask is ON.
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id: input_select.house_mode
+        to: "Sleep"
+    action:
+      - repeat:
+          for_each: "{{ integration_entities('sonos') | select('match', '^media_player\\.') | list }}"
+          sequence:
+            - if:
+                - condition: template
+                  value_template: "{{ state_attr(repeat.item, 'volume_level') | float(0) > 0.25 }}"
+              then:
+                - service: media_player.volume_set
+                  target:
+                    entity_id: "{{ repeat.item }}"
+                  data:
+                    volume_level: 0.25
+      - if:
+          - condition: template
+            value_template: "{{ states['switch.adaptive_lighting_sleep_mode_main'] is not none }}"
+        then:
+          - service: switch.turn_on
+            target:
+              entity_id: switch.adaptive_lighting_sleep_mode_main
+      - if:
+          - condition: template
+            value_template: "{{ states['switch.tapo_kitchen_privacy'] is not none }}"
+        then:
+          - service: switch.turn_on
+            target:
+              entity_id: switch.tapo_kitchen_privacy
+
+  - id: house_mode_enter_home_or_guest
+    alias: "House Mode: Enter Home or Guest"
+    description: >
+      Keep indoor kitchen camera privacy ON while occupied (Home/Guest) and
+      turn Adaptive Lighting sleep mode OFF on explicit mode transitions.
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id: input_select.house_mode
+        to:
+          - "Home"
+          - "Guest"
+    action:
+      - if:
+          - condition: template
+            value_template: "{{ states['switch.adaptive_lighting_sleep_mode_main'] is not none }}"
+        then:
+          - service: switch.turn_off
+            target:
+              entity_id: switch.adaptive_lighting_sleep_mode_main
+      - if:
+          - condition: template
+            value_template: "{{ states['switch.tapo_kitchen_privacy'] is not none }}"
+        then:
+          - service: switch.turn_on
+            target:
+              entity_id: switch.tapo_kitchen_privacy
+
+  - id: house_mode_enter_away_or_vacation
+    alias: "House Mode: Enter Away or Vacation"
+    description: >
+      Turn off all lights, pause playing Sonos zones, and disable indoor
+      camera privacy so all 4 Tapo cameras cover the empty apartment.
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id: input_select.house_mode
+        to:
+          - "Away"
+          - "Vacation"
+    action:
+      - service: light.turn_off
+        target:
+          entity_id: all
+        continue_on_error: true
+      - repeat:
+          for_each: "{{ integration_entities('sonos') | select('match', '^media_player\\.') | list }}"
+          sequence:
+            - if:
+                - condition: template
+                  value_template: "{{ is_state(repeat.item, 'playing') }}"
+              then:
+                - service: media_player.media_pause
+                  target:
+                    entity_id: "{{ repeat.item }}"
+      - if:
+          - condition: template
+            value_template: "{{ states['switch.tapo_kitchen_privacy'] is not none }}"
+        then:
+          - service: switch.turn_off
+            target:
+              entity_id: switch.tapo_kitchen_privacy
+
+script:
+  silent_light_cue:
+    alias: "Silent Light Cue"
+    description: >
+      Pulse one designated Govee accent light (blue, red, or green) and
+      restore its exact prior state without waking anyone via audio.
+    mode: queued
+    max: 5
+    fields:
+      entity_id:
+        name: Accent Light Entity
+        description: Single Govee accent light entity ID to pulse.
+        required: false
+        default: light.living_room_lamp
+        selector:
+          entity:
+            domain: light
+      color:
+        name: Cue Color
+        description: Alert semantic color (blue=driveway, red=CO2/cam, green=print/laundry).
+        required: true
+        default: blue
+        selector:
+          select:
+            options:
+              - blue
+              - red
+              - green
+      flashes:
+        name: Flash Count
+        description: Number of silent color pulses before restoring prior state.
+        required: false
+        default: 2
+        selector:
+          number:
+            min: 1
+            max: 5
+    variables:
+      target_light: "{{ entity_id | default('light.living_room_lamp') }}"
+      rgb_map:
+        blue: [0, 120, 255]
+        red: [255, 40, 40]
+        green: [40, 220, 80]
+      chosen_rgb: "{{ rgb_map.get(color | default('blue'), [0, 120, 255]) }}"
+      pulse_count: "{{ flashes | default(2) | int }}"
+    sequence:
+      - service: scene.create
+        data:
+          scene_id: silent_light_cue_restore
+          snapshot_entities:
+            - "{{ target_light }}"
+      - repeat:
+          count: "{{ pulse_count }}"
+          sequence:
+            - service: light.turn_on
+              target:
+                entity_id: "{{ target_light }}"
+              data:
+                rgb_color: "{{ chosen_rgb }}"
+                brightness_pct: 60
+                transition: 0
+            - delay:
+                milliseconds: 800
+            - service: light.turn_off
+              target:
+                entity_id: "{{ target_light }}"
+              data:
+                transition: 0
+            - delay:
+                milliseconds: 500
+      - service: scene.turn_on
+        target:
+          entity_id: scene.silent_light_cue_restore

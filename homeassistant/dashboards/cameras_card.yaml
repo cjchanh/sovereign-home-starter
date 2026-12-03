@@ -1,0 +1,56 @@
+# Home Assistant Dashboard Card — dermotduffy/advanced-camera-card
+#
+# Single-Producer Rule:
+#   - Every camera stream comes exclusively through Frigate / vigil-mediamtx
+#     (127.0.0.1:18554 / WebRTC :8889) — NEVER directly from 10.0.0.{233,180,168,195}
+#     or 192.0.2.15 (prevents exceeding Tapo's 2-stream RTSP hardware limit).
+#   - Includes the Bambu Lab P2S bed stream (`p2s`) alongside the 4 Tapo cameras.
+
+type: custom:advanced-camera-card
+cameras:
+  - camera_entity: camera.tapo_driveway
+    live_provider: frigate-jsmpeg
+    frigate:
+      camera_name: tapo_driveway
+    title: Driveway
+  - camera_entity: camera.tapo_alley
+    live_provider: frigate-jsmpeg
+    frigate:
+      camera_name: tapo_alley
+    title: Alley
+  - camera_entity: camera.tapo_courtyard
+    live_provider: frigate-jsmpeg
+    frigate:
+      camera_name: tapo_courtyard
+    title: Courtyard
+  - camera_entity: camera.tapo_kitchen
+    live_provider: frigate-jsmpeg
+    frigate:
+      camera_name: tapo_kitchen
+    title: Kitchen (Privacy in Home/Sleep)
+  - camera_entity: camera.bambu_p2s
+    live_provider: go2rtc
+    go2rtc:
+      url: "https://home.arpa/webrtc/p2s"
+    title: Bambu P2S Print Bed
+menu:
+  style: hover
+  buttons:
+    frigate:
+      enabled: true
+    clips:
+      enabled: true
+    snapshots:
+      enabled: true
+    timeline:
+      enabled: true
+live:
+  auto_play:
+    - visible
+  auto_mute:
+    - all
+  controls:
+    ptz:
+      mode: auto
+dimensions:
+  aspect_ratio_mode: dynamic

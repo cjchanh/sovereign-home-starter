@@ -1,0 +1,43 @@
+{
+  "description": "Deterministic Nomen Lint manifest for sovereign-home-starter (enum parity across gate/policy.json, homeassistant/mcp/tool_policy.json, wires/home_event_v1.schema.json, wires/canonical_id_map.json, and lifeops/homebox_zones.json).",
+  "enum_parity": [
+    {
+      "spec_a": "../gate/policy.json",
+      "spec_b": "../homeassistant/mcp/tool_policy.json",
+      "enum_names": [
+        "house_mode",
+        "forbid_domains"
+      ],
+      "strict_names": true
+    },
+    {
+      "spec_a": "../gate/policy.json",
+      "spec_b": "../wires/home_event_v1.schema.json",
+      "enum_names": [
+        "house_mode"
+      ],
+      "strict_names": true
+    },
+    {
+      "spec_a": "../wires/home_event_v1.schema.json",
+      "spec_b": "../wires/canonical_id_map.json",
+      "enum_names": [
+        "house_mode",
+        "recovery_band"
+      ],
+      "strict_names": true
+    },
+    {
+      "spec_a": "../wires/canonical_id_map.json",
+      "spec_b": "../lifeops/homebox_zones.json",
+      "enum_names": [
+        "recovery_band"
+      ],
+      "strict_names": true
+    }
+  ],
+  "count_claims": [
+    "../gate/README.md",
+    "../homeassistant/ntp/chrony-pihole.md"
+  ]
+}

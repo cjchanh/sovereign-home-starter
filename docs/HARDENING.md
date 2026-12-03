@@ -18,6 +18,7 @@ PermitRootLogin no
 `sudo systemctl restart ssh`
 
 ## 2. Firewall — default deny, trust only the tailnet
+*(Generic Linux starter uses `ufw`; if your host runs `nftables`, keep a default-drop `hook input` policy on LAN and allow only your tailnet interface plus required ports.)*
 ```bash
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
@@ -43,16 +44,16 @@ sudo systemctl enable --now fail2ban
 ## 5. Docker
 - Don't add your user to the `docker` group on a box you share — it's root-equivalent.
   Use `sudo`, or run rootless Docker.
-- Keep images current: `cd nvr && docker compose pull && docker compose up -d`.
+- Keep images current from the repo root: `docker compose pull && docker compose up -d`.
 
 ## 6. Secrets at rest
 ```bash
-chmod 600 .env nvr/config.yml assistant/config.json
+chmod 600 .env nvr/config/config.yml assistant/config.json
 ```
 They're gitignored already — keep them that way.
 
 ## 7. Tailscale
-- `serve`, never `funnel`. Single-user tailnet, or restrict port 5000 with an ACL grant.
+- `serve`, never `funnel`. Single-user tailnet, and expose only Frigate's authenticated port `8971` (never unauthenticated `:5000`).
 
 ## Quick audit
 ```bash

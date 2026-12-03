@@ -1,0 +1,19 @@
+{
+  "receipt_dir": "/var/lib/nomen/home-receipts",
+  "call_timeout_ms": 5000,
+  "servers": [
+    {
+      "Stdio": {
+        "server_name": "home_gate",
+        "program": "/usr/bin/python3",
+        "arguments": [
+          "-I",
+          "nomen/gate_mcp_bridge.py"
+        ],
+        "identity_paths": [
+          "nomen/gate_mcp_bridge.py"
+        ]
+      }
+    }
+  ]
+}

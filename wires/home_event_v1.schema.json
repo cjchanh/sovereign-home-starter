@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://home.arpa/sovereign-home/home.event.v1.schema.json",
+  "title": "Sovereign Home Canonical Event Contract (home.event.v1)",
+  "description": "Sole Pi-to-Mac and Mac-to-Pi MQTT event contract for sovereign-home-starter. Enforces strict topic allowlist, Buddy OS privacy classes, and zero raw PII/health payloads.",
+  "schema_version": "home.event.v1",
+  "enums": {
+    "house_mode": [
+      "Home",
+      "Away",
+      "Sleep",
+      "Guest",
+      "Vacation"
+    ],
+    "recovery_band": [
+      "GREEN",
+      "YELLOW",
+      "RED"
+    ],
+    "event_topics": [
+      "vigil/body/recovery_band",
+      "vigil/p2s/status",
+      "vigil/frigate/event",
+      "vigil/ha/mode",
+      "vigil/fault/event"
+    ],
+    "event_kinds": [
+      "body.recovery_band",
+      "p2s.status",
+      "frigate.event",
+      "ha.house_mode",
+      "home.fault"
+    ],
+    "privacy_classes": [
+      "internal",
+      "private",
+      "restricted",
+      "food_media",
+      "clinical_phi"
+    ],
+    "nudge_channels": [
+      "digest",
+      "sonos",
+      "govee",
+      "watch"
+    ],
+    "fault_severities": [
+      "S1",
+      "S2",
+      "S3"
+    ]
+  },
+  "type": "object",
+  "required": [
+    "schema",
+    "event_id",
+    "topic",
+    "kind",
+    "producer",
+    "emitted_at_utc",
+    "privacy_class",
+    "payload"
+  ],
+  "properties": {
+    "schema": {
+      "const": "home.event.v1"
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "topic": {
+      "enum": [
+        "vigil/body/recovery_band",
+        "vigil/p2s/status",
+        "vigil/frigate/event",
+        "vigil/ha/mode",
+        "vigil/fault/event"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "body.recovery_band",
+        "p2s.status",
+        "frigate.event",
+        "ha.house_mode",
+        "home.fault"
+      ]
+    },
+    "producer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "emitted_at_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "privacy_class": {
+      "enum": [
+        "internal",
+        "private",
+        "restricted",
+        "food_media",
+        "clinical_phi"
+      ]
+    },
+    "nomen_coordinate": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^home\\.[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

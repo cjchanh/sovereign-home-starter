@@ -1,0 +1,64 @@
+# Wave 1 Pi 5 Stack: Loopback Mosquitto + Frigate 0.18 (Non-PRC, Single-Producer)
+#
+# Prerequisites on the host:
+#   1. /mnt/hdd/frigate exists; /opt/mosquitto/{data,log} owned by UID 1883 (mosquitto)
+#   2. /opt/vigil/frigate/config.yml copied from ./frigate.home-hub.yml
+#   3. .env in this directory defines FRIGATE_MQTT_PASSWORD (chmod 600)
+#   4. vigil-mediamtx serves tapo-{kitchen,alley,driveway,courtyard}_{main,sub} on 127.0.0.1:18554
+#
+# Memory budget: mosquitto (64m) + frigate (1536m) = 1600m inside the 5.12 GiB Pi 5 cap.
+# Network: host mode lets both containers reach 127.0.0.1:18554 (MediaMTX) and 127.0.0.1:1883
+# without exposing 5000/8971 beyond loopback/Caddy (nftables inet home_firewall is default-drop).
+
+services:
+  mosquitto:
+    container_name: vigil-mosquitto
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    network_mode: host
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpus: "0.5"
+    volumes:
+      - /opt/mosquitto/config:/mosquitto/config
+      - /opt/mosquitto/data:/mosquitto/data
+      - /opt/mosquitto/log:/mosquitto/log
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  frigate:
+    container_name: frigate
+    image: ghcr.io/blakeblackshear/frigate:0.18.0-standard-arm64
+    restart: unless-stopped
+    network_mode: host
+    privileged: false
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: "2.0"
+    shm_size: 256m
+    tmpfs:
+      - /tmp/cache:size=256m,mode=1777
+    # Wave 3 Tier A (Pi AI HAT+ Hailo-8L, 13 TOPS): uncomment when HAT is seated
+    # and host hailo_pci DKMS matches container HailoRT version.
+    # devices:
+    #   - /dev/hailo0:/dev/hailo0
+    environment:
+      TZ: UTC
+      HF_HUB_OFFLINE: "1"
+      FRIGATE_MQTT_PASSWORD: "${FRIGATE_MQTT_PASSWORD:?set FRIGATE_MQTT_PASSWORD in .env}"
+      # PLUS_API_KEY intentionally unset (zero cloud/paid dependency)
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /opt/vigil/frigate/config.yml:/config/config.yml:ro
+      - /opt/vigil/frigate/db:/config/db
+      - /mnt/hdd/frigate:/media/frigate
+    depends_on:
+      - mosquitto
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -1,0 +1,207 @@
+{
+  "schema_version": 1,
+  "registry_version": 1,
+  "compiled_at": "2026-12-03T22:05:00Z",
+  "operator_key_id": "operator-ed25519-primary",
+  "operator_signature": "ed25519:00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "rows": [
+    {
+      "class": "write",
+      "class_evidence": {
+        "kind": "policy_bounded_gate",
+        "proof": "tests/test_actuator_gate.py:test_08_climate_strict_fahrenheit_temperature_only"
+      },
+      "coordinate": "home.climate.set",
+      "credential": null,
+      "definition_hash": "sha256:4f5cc16d39a90fdefdd3f130da28d55c7670352911a5c56ef1fda6eb8c846704",
+      "equivalent_to": [],
+      "failure_policy": {
+        "consecutive_fault_halt_limit": 3,
+        "halt_on_auth_failure": true
+      },
+      "hints": {
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false,
+        "read_only_hint": false
+      },
+      "id": "id:00000000000000000000000000001001",
+      "idempotent": true,
+      "parameters": {
+        "entity_id": "entity_id",
+        "temperature": "temperature"
+      },
+      "server_identity": {
+        "detail": {
+          "binary_hash": "sha256:f6b895c2a337eb6feca2911fa26521b5150f99a06194c42b8312fd7492865e09",
+          "version": "1.0.0"
+        },
+        "transport": "stdio"
+      },
+      "summary": "Set indoor thermostat target temperature in Fahrenheit (60-78 F).",
+      "upstream": {
+        "server_name": "home_gate",
+        "tool_name": "home_climate_set"
+      },
+      "verification": false
+    },
+    {
+      "class": "write",
+      "class_evidence": {
+        "kind": "policy_bounded_gate",
+        "proof": "tests/test_actuator_gate.py:test_07_safe_light_key_allowlist_and_bounds"
+      },
+      "coordinate": "home.light.set",
+      "credential": null,
+      "definition_hash": "sha256:5582e43b1a1dcd5d44adca360e165194fcc8264993522a11f50092b0dd0ad271",
+      "equivalent_to": [],
+      "failure_policy": {
+        "consecutive_fault_halt_limit": 3,
+        "halt_on_auth_failure": true
+      },
+      "hints": {
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false,
+        "read_only_hint": false
+      },
+      "id": "id:00000000000000000000000000001002",
+      "idempotent": true,
+      "parameters": {
+        "brightness_pct": "brightness_pct",
+        "entity_id": "entity_id",
+        "service": "service"
+      },
+      "server_identity": {
+        "detail": {
+          "binary_hash": "sha256:f6b895c2a337eb6feca2911fa26521b5150f99a06194c42b8312fd7492865e09",
+          "version": "1.0.0"
+        },
+        "transport": "stdio"
+      },
+      "summary": "Turn a home light on, off, or toggle with optional bounded brightness.",
+      "upstream": {
+        "server_name": "home_gate",
+        "tool_name": "home_light_set"
+      },
+      "verification": false
+    },
+    {
+      "class": "write",
+      "class_evidence": {
+        "kind": "policy_bounded_gate",
+        "proof": "tests/test_actuator_gate.py:test_10_media_volume_cap_and_extra_keys"
+      },
+      "coordinate": "home.media.set",
+      "credential": null,
+      "definition_hash": "sha256:b0cf4d059ddb7a562768246303a16ffb11c7eefac5e90fe1f8cc6c88375dec5d",
+      "equivalent_to": [],
+      "failure_policy": {
+        "consecutive_fault_halt_limit": 3,
+        "halt_on_auth_failure": true
+      },
+      "hints": {
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false,
+        "read_only_hint": false
+      },
+      "id": "id:00000000000000000000000000001003",
+      "idempotent": true,
+      "parameters": {
+        "entity_id": "entity_id",
+        "service": "service",
+        "volume_level": "volume_level"
+      },
+      "server_identity": {
+        "detail": {
+          "binary_hash": "sha256:f6b895c2a337eb6feca2911fa26521b5150f99a06194c42b8312fd7492865e09",
+          "version": "1.0.0"
+        },
+        "transport": "stdio"
+      },
+      "summary": "Play, pause, or cap volume (<= 0.65) on a Sonos media player.",
+      "upstream": {
+        "server_name": "home_gate",
+        "tool_name": "home_media_set"
+      },
+      "verification": false
+    },
+    {
+      "class": "write",
+      "class_evidence": {
+        "kind": "policy_bounded_gate",
+        "proof": "tests/test_actuator_gate.py:test_09_house_mode_input_select_strict_enum_and_entity"
+      },
+      "coordinate": "home.mode.set",
+      "credential": null,
+      "definition_hash": "sha256:bbbbd2a803d81198023bac1da7c58889c686852d9c863727245cbe4413c77530",
+      "equivalent_to": [],
+      "failure_policy": {
+        "consecutive_fault_halt_limit": 3,
+        "halt_on_auth_failure": true
+      },
+      "hints": {
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false,
+        "read_only_hint": false
+      },
+      "id": "id:00000000000000000000000000001004",
+      "idempotent": true,
+      "parameters": {
+        "option": "option"
+      },
+      "server_identity": {
+        "detail": {
+          "binary_hash": "sha256:f6b895c2a337eb6feca2911fa26521b5150f99a06194c42b8312fd7492865e09",
+          "version": "1.0.0"
+        },
+        "transport": "stdio"
+      },
+      "summary": "Set input_select.house_mode to Home, Away, Sleep, Guest, or Vacation.",
+      "upstream": {
+        "server_name": "home_gate",
+        "tool_name": "home_mode_set"
+      },
+      "verification": false
+    },
+    {
+      "class": "read",
+      "class_evidence": {
+        "kind": "read_only_run",
+        "proof": "tests/test_p2s_and_nomen.py:test_gate_mcp_bridge_reads_p2s_status"
+      },
+      "coordinate": "home.printer.get",
+      "credential": null,
+      "definition_hash": "sha256:c47b96b79519c5c24c82e98eb2f9ca4af1fd1d3e5ec2505002b94e6bef4e3ee6",
+      "equivalent_to": [],
+      "failure_policy": {
+        "consecutive_fault_halt_limit": 3,
+        "halt_on_auth_failure": true
+      },
+      "hints": {
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false,
+        "read_only_hint": true
+      },
+      "id": "id:00000000000000000000000000001005",
+      "idempotent": true,
+      "parameters": {},
+      "server_identity": {
+        "detail": {
+          "binary_hash": "sha256:f6b895c2a337eb6feca2911fa26521b5150f99a06194c42b8312fd7492865e09",
+          "version": "1.0.0"
+        },
+        "transport": "stdio"
+      },
+      "summary": "Read Bambu Lab P2S status JSON written by vigil-p2s-mqtt.service.",
+      "upstream": {
+        "server_name": "home_gate",
+        "tool_name": "home_printer_get"
+      },
+      "verification": false
+    }
+  ]
+}

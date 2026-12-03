@@ -1,0 +1,59 @@
+# Binary NFC / Voice Restock Hook -> Native HA To-Do (NO Grocy)
+#
+# Replaces high-churn barcode/expiration tracking with a 1-tap binary restock
+# loop: tap a $0.50 fridge/pantry NFC tag or say "out of eggs" to append an
+# item to `todo.grocery_reup` (matching GROCERY_REUP_PLAN).
+#
+# Create a Local To-Do list named "Grocery Reup" (`todo.grocery_reup`) once in
+# Home Assistant -> Settings -> Devices & Services -> Local To-do.
+
+script:
+  restock_add_item:
+    alias: "Restock: Add Item to Grocery Reup"
+    description: >
+      Append one binary restock item (from NFC tag or voice) to todo.grocery_reup
+      and pulse a subtle green light cue to confirm capture.
+    mode: queued
+    max: 10
+    fields:
+      item:
+        name: Item Name
+        required: true
+        selector:
+          text:
+    sequence:
+      - service: todo.add_item
+        target:
+          entity_id: todo.grocery_reup
+        data:
+          item: "{{ item | trim }}"
+      - if:
+          - condition: state
+            entity_id: input_select.house_mode
+            state: "Home"
+        then:
+          - service: script.silent_light_cue
+            data:
+              color: green
+              flashes: 1
+
+automation:
+  - id: restock_nfc_tag_scanned
+    alias: "Restock: Fridge or Pantry NFC Sticker Scanned"
+    description: >
+      Map physical NTAG215 stickers (tag_id prefixed with restock_) directly to
+      todo.grocery_reup without opening any app.
+    mode: queued
+    max: 5
+    trigger:
+      - platform: event
+        event_type: tag_scanned
+    condition:
+      - condition: template
+        value_template: "{{ trigger.event.data.tag_id | default('', true) | regex_search('^restock_[a-z0-9_]+$') }}"
+    variables:
+      item_label: "{{ trigger.event.data.tag_id | default('', true) | replace('restock_', '') | replace('_', ' ') | title }}"
+    action:
+      - service: script.restock_add_item
+        data:
+          item: "{{ item_label }}"

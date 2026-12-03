@@ -1,0 +1,146 @@
+# Self-Healing Camera Watchdog, Rolling 4:00 AM Reboot & Single 8:00 AM Digest
+#
+# Enable packages in homeassistant/config/configuration.yaml:
+#   homeassistant:
+#     packages: !include_dir_named packages
+#
+# Single-Producer Rule:
+#   - ONLY vigil-mediamtx connects to the 4 Tapo IPs on RTSP 554.
+#   - HomeAssistant-Tapo-Control is used ONLY for local reboot/privacy buttons
+#     (disable RTSP streaming inside Tapo-Control).
+#   - All ntfy calls hit local loopback http://127.0.0.1:2586 (never cloud).
+
+rest_command:
+  ntfy_vigil_digest:
+    url: "http://127.0.0.1:2586/vigil-digest"
+    method: POST
+    headers:
+      Title: "{{ title | default('Home Daily Health Digest') }}"
+      Priority: "default"
+      Tags: "house,white_check_mark"
+    payload: "{{ message }}"
+
+  ntfy_vigil_urgent:
+    url: "http://127.0.0.1:2586/vigil-alerts"
+    method: POST
+    headers:
+      Title: "{{ title | default('Home Urgent Alert') }}"
+      Priority: "high"
+      Tags: "rotating_light"
+    payload: "{{ message }}"
+
+automation:
+  # 1. Self-healing camera watchdog: auto-reboot via Tapo-Control if Frigate FPS
+  # stays at 0 for >5 minutes, with a 1-hour per-camera cooldown to prevent reboot loops.
+  - id: camera_self_heal_zero_fps
+    alias: "Cameras: Self-Heal Stuck 0 FPS Stream"
+    description: >
+      Auto-reboot any Tapo camera whose Frigate camera_fps stays <= 0 for 5 minutes.
+      Enforces a 60-minute cooldown per camera and escalates to ntfy only if recovery fails.
+    mode: parallel
+    max: 4
+    trigger:
+      - platform: numeric_state
+        entity_id:
+          - sensor.tapo_kitchen_camera_fps
+          - sensor.tapo_alley_camera_fps
+          - sensor.tapo_driveway_camera_fps
+          - sensor.tapo_courtyard_camera_fps
+        below: 0.1
+        for:
+          minutes: 5
+    variables:
+      cam_slug: "{{ trigger.entity_id.split('.')[1] | replace('_camera_fps', '') }}"
+      reboot_btn: "button.{{ cam_slug }}_reboot"
+    condition:
+      - condition: template
+        value_template: "{{ states[reboot_btn] is not none }}"
+      # 1-hour per-camera cooldown using the reboot button's last_changed timestamp.
+      - condition: template
+        value_template: >
+          {% set last = states[reboot_btn].last_changed %}
+          {{ last is none or (now() - last).total_seconds() > 3600 }}
+    action:
+      - service: button.press
+        target:
+          entity_id: "{{ reboot_btn }}"
+      - delay:
+          minutes: 3
+      - if:
+          - condition: template
+            value_template: "{{ states(trigger.entity_id) | float(0) < 0.1 }}"
+        then:
+          - service: mqtt.publish
+            data:
+              topic: "vigil/fault/event"
+              qos: 0
+              retain: false
+              payload: >
+                {"schema":"home.event.v1","topic":"vigil/fault/event","kind":"home.fault","producer":"homeassistant.watchdog","privacy_class":"internal","emitted_at_utc":"{{ utcnow().strftime('%Y-%m-%dT%H:%M:%SZ') }}","payload":{"fault_code":"camera_zero_fps","severity":"S2","component":"{{ cam_slug }}","summary":"{{ cam_slug }} stayed at 0 fps for 5m after reboot"}}
+          - service: rest_command.ntfy_vigil_urgent
+            data:
+              title: "Camera Down: {{ cam_slug }}"
+              message: >
+                {{ cam_slug }} stayed at 0 fps for 5m and did not recover 3m after
+                Tapo-Control reboot. Check power, Wi-Fi 2.4 GHz, or vigil-mediamtx.
+
+  # 2. Rolling 4:00 AM daily reboot (staggered 2 min apart) to clear multi-week
+  # Tapo RTSP memory leaks without blinding all 4 cameras at once.
+  - id: camera_rolling_4am_reboot
+    alias: "Cameras: Rolling 4:00 AM Preventive Reboot"
+    description: >
+      Staggered daily reboot of the 4 Tapo cameras (04:00, 04:02, 04:04, 04:06)
+      via Tapo-Control to prevent Tapo RTSP memory leaks.
+    mode: single
+    trigger:
+      - platform: time
+        at: "04:00:00"
+    action:
+      - repeat:
+          for_each:
+            - button.tapo_kitchen_reboot
+            - button.tapo_alley_reboot
+            - button.tapo_driveway_reboot
+            - button.tapo_courtyard_reboot
+          sequence:
+            - if:
+                - condition: template
+                  value_template: "{{ states[repeat.item] is not none }}"
+              then:
+                - service: button.press
+                  target:
+                    entity_id: "{{ repeat.item }}"
+            - delay:
+                minutes: 2
+
+  # 3. Single 8:00 AM daily health digest routed through the shared 3/day nudge
+  # budget (channel=digest) so daily-digest-service owns the morning brief without duplication.
+  - id: daily_8am_ntfy_health_digest
+    alias: "System: 8:00 AM Daily Health Digest (Shared Budget)"
+    description: >
+      Send one 8:00 AM summary of camera FPS, unavailable entities, house mode,
+      and Bambu P2S bridge state via the shared 3/day nudge budget (channel=digest).
+      daily-digest-service ingests the JSON feed via wires/nudge_budget.py.
+    mode: single
+    trigger:
+      - platform: time
+        at: "08:00:00"
+    condition:
+      - condition: numeric_state
+        entity_id: counter.proactive_nudges_today
+        below: 3
+    action:
+      - service: counter.increment
+        target:
+          entity_id: counter.proactive_nudges_today
+      - service: rest_command.ntfy_vigil_digest
+        data:
+          title: "Home 08:00 Digest"
+          message: >
+            Mode: {{ states('input_select.house_mode') }}
+            | Cams FPS: kitchen={{ states('sensor.tapo_kitchen_camera_fps') }},
+            alley={{ states('sensor.tapo_alley_camera_fps') }},
+            driveway={{ states('sensor.tapo_driveway_camera_fps') }},
+            courtyard={{ states('sensor.tapo_courtyard_camera_fps') }}
+            | P2S: {{ states('sensor.bambu_p2s_state') }}
+            | Unavailable entities: {{ states | selectattr('state', 'in', ['unavailable', 'unknown']) | list | count }}

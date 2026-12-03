@@ -1,0 +1,48 @@
+# Home Assistant — bootstrap config.
+#
+# Keep this file small. Everything else is configured in the UI.
+# The UI cannot set the HTTP layer behind a reverse proxy, so that lives here.
+#
+# First run: open https://ha.home.arpa and finish onboarding.
+# Onboarding sets the home name, location, timezone and unit system, and
+# writes them to .storage/ — not to this file.
+
+# The recommended baseline: frontend, history, logbook, sun, mobile_app,
+# energy, and the rest of the default integrations.
+default_config:
+
+# Behind Caddy. Without trusted_proxies, Home Assistant ignores
+# X-Forwarded-For and logs a warning. Login rate-limiting and request
+# logging then see only 127.0.0.1, which makes IP banning useless.
+#
+# Caddy runs with network_mode: host, so the proxy source really is loopback.
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 127.0.0.1
+    - ::1
+
+  # With trusted_proxies set correctly, banning works against the real
+  # client address. Without it, a bad actor can ban the proxy instead.
+  ip_ban_enabled: true
+  login_attempts_threshold: 5
+
+# Anything secret goes into secrets.yaml, never into this file. That file is
+# gitignored. Reference it with the !secret tag from wherever you need it:
+#
+#     api_key: !secret my_api_key
+#
+# Do NOT add `!include secrets.yaml` here. Home Assistant reads secrets.yaml
+# implicitly; including it at the top level loads it as config and fails.
+
+# SQLite recorder, capped. Home Assistant writes a row per state change,
+# so an uncapped database is the usual way a Pi fills its disk.
+# Raise purge_keep_days once you know which history you actually query.
+recorder:
+  purge_keep_days: 14
+  auto_purge: true
+  commit_interval: 30
+
+# Quiet by default. Raise to "info" while bringing up a new integration.
+logger:
+  default: warning

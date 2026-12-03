@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0",
+  "target_integration": "homeassistant-ai/ha-mcp",
+  "default_action": "deny",
+  "enums": {
+    "house_mode": [
+      "Home",
+      "Away",
+      "Sleep",
+      "Guest",
+      "Vacation"
+    ],
+    "forbid_domains": [
+      "lock",
+      "alarm_control_panel",
+      "cover",
+      "siren",
+      "shell_command",
+      "homeassistant",
+      "hassio",
+      "script",
+      "automation",
+      "rest_command",
+      "switch"
+    ]
+  },
+  "notes": "Fail-closed MCP policy for LLM tool access. Read-only sensors and safe lighting/media/climate controls are allowed; all physical security, automation/script execution, and unallowlisted switches (including home-hub smart plugs) are denied by default.",
+  "allow_domains": [
+    "light",
+    "media_player",
+    "input_select",
+    "climate",
+    "sensor",
+    "binary_sensor",
+    "weather",
+    "sun"
+  ],
+  "read_only_domains": [
+    "sensor",
+    "binary_sensor",
+    "weather",
+    "sun"
+  ],
+  "domain_constraints": {
+    "climate": {
+      "temperature_unit": "F",
+      "min_temp_f": 60,
+      "max_temp_f": 78
+    },
+    "input_select": {
+      "allowed_entities": [
+        "input_select.house_mode"
+      ],
+      "allowed_options": [
+        "Home",
+        "Away",
+        "Sleep",
+        "Guest",
+        "Vacation"
+      ]
+    },
+    "media_player": {
+      "max_volume_level": 0.65,
+      "sleep_max_volume_level": 0.25
+    }
+  },
+  "hard_deny_domains": [
+    "lock",
+    "alarm_control_panel",
+    "cover",
+    "siren",
+    "shell_command",
+    "homeassistant",
+    "hassio",
+    "script",
+    "automation",
+    "rest_command",
+    "switch"
+  ],
+  "hard_deny_rationale": {
+    "switch": "Denied by default until specific smart-plug entities are explicitly allowlisted so an LLM cannot power-cycle home-hub, HDD, or NVR hardware.",
+    "physical_security": "lock, alarm_control_panel, cover, and siren cannot be actuated by any LLM or voice/OCR input.",
+    "control_plane": "shell_command, homeassistant, hassio, script, automation, and rest_command are denied to block host/config/arbitrary service execution."
+  },
+  "require_human_approval": [
+    "lock.*",
+    "alarm_control_panel.*",
+    "cover.*"
+  ],
+  "external_enforcement": {
+    "enforcer": "gate/actuator_gate.py",
+    "fail_closed": true,
+    "llm_override_allowed": false
+  }
+}

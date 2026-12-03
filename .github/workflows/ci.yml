@@ -17,7 +17,7 @@ jobs:
           python-version: "3.12"
 
       - name: Compile all Python (stdlib only — no install step)
-        run: python3 -m py_compile assistant/*.py
+        run: python3 -m py_compile assistant/*.py gate/*.py nomen/*.py wires/*.py lifeops/*.py nvr/*.py homeassistant/tools/*.py
 
       - name: Run the test suite
         run: python3 -m unittest discover -s tests -v
