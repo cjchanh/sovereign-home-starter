@@ -122,12 +122,18 @@ class TestPackagesAndDashboards(unittest.TestCase):
         self.assertIn("path: /config/db/models/yolov9-s-320.onnx", raw)
         self.assertIn("labelmap_path: /labelmap/coco-80.txt", raw)
         self.assertIn("genai: {}", raw)
+        self.assertIn('listen: "127.0.0.1:1984"', raw)
+        self.assertIn("rtsp://127.0.0.1:8554/tapo-kitchen_sub", raw)
+        self.assertIn("threshold: 35", raw)
         self.assertNotIn("preset-rpi-64-h264", raw)
         self.assertNotIn("_main", raw)
         self.assertNotIn("- package", raw)
         compose = (REPO_ROOT / "nvr" / "docker-compose.home-hub.yml").read_text(encoding="utf-8")
         self.assertIn("0.18.3-standard-arm64", compose)
         self.assertIn("eclipse-mosquitto:2.0.22", compose)
+        self.assertIn("mem_limit: 2048m", compose)
+        caddy = (REPO_ROOT / "nvr" / "caddy" / "frigate.caddy").read_text(encoding="utf-8")
+        self.assertIn("uri /auth/api/authz/forward-auth", caddy)
 
 
 class TestP2SMqttForwarder(unittest.TestCase):

@@ -2,9 +2,9 @@
 #
 # Copy to /opt/vigil/frigate/config.yml on home-hub.
 # Single-Producer Rule: ONLY vigil-mediamtx opens port 554 sockets to the 4 Tapo cameras.
-# Frigate reads loopback RTSP from 127.0.0.1:18554 using the 4 existing live `tapo-*`
-# stream1 paths for `record` and 4 new `tapo-*_sub` stream2 paths for `detect`
-# (strictly <= 2 RTSP sessions per Tapo camera).
+# Frigate reads loopback RTSP from 127.0.0.1:8554 (HA's embedded go2rtc uses 127.0.0.1:18554)
+# using the 4 existing live `tapo-*` stream1 paths for `record` and 4 new `tapo-*_sub` stream2
+# paths for `detect` (strictly <= 2 RTSP sessions per Tapo camera).
 # Steady-state storage: ~193 GB inside /mnt/hdd's 448 GB free (0 continuous 24/7 writes).
 
 version: "0.18-0"
@@ -21,11 +21,12 @@ mqtt:
 database:
   path: /config/db/frigate.db
 
-# Explicitly silence embedded go2rtc listeners (1984 API, 8554 RTSP, 8555 WebRTC)
-# on network_mode: host so vigil-mediamtx stays the single stream relay with 0 unauth ports.
+# Keep embedded go2rtc API strictly on loopback 127.0.0.1:1984 so Frigate's internal s6
+# ping passes with 0 restart loops, while disabling RTSP (8554) and WebRTC (8555) listeners
+# so vigil-mediamtx stays the single stream relay with 0 unauth LAN ports.
 go2rtc:
   api:
-    listen: ""
+    listen: "127.0.0.1:1984"
   rtsp:
     listen: ""
   webrtc:
@@ -76,6 +77,11 @@ detect:
   width: 640
   height: 360
 
+# Filter night IR grain so idle Pi 5 CPU stays near ~27% while catching all real motion.
+motion:
+  threshold: 35
+  contour_area: 25
+
 # Strictly valid COCO-80 labels (matches /labelmap/coco-80.txt).
 objects:
   track:
@@ -109,10 +115,10 @@ cameras:
     enabled: true
     ffmpeg:
       inputs:
-        - path: rtsp://127.0.0.1:18554/tapo-kitchen_sub
+        - path: rtsp://127.0.0.1:8554/tapo-kitchen_sub
           roles:
             - detect
-        - path: rtsp://127.0.0.1:18554/tapo-kitchen
+        - path: rtsp://127.0.0.1:8554/tapo-kitchen
           roles:
             - record
 
@@ -120,10 +126,10 @@ cameras:
     enabled: true
     ffmpeg:
       inputs:
-        - path: rtsp://127.0.0.1:18554/tapo-alley_sub
+        - path: rtsp://127.0.0.1:8554/tapo-alley_sub
           roles:
             - detect
-        - path: rtsp://127.0.0.1:18554/tapo-alley
+        - path: rtsp://127.0.0.1:8554/tapo-alley
           roles:
             - record
 
@@ -131,10 +137,10 @@ cameras:
     enabled: true
     ffmpeg:
       inputs:
-        - path: rtsp://127.0.0.1:18554/tapo-driveway_sub
+        - path: rtsp://127.0.0.1:8554/tapo-driveway_sub
           roles:
             - detect
-        - path: rtsp://127.0.0.1:18554/tapo-driveway
+        - path: rtsp://127.0.0.1:8554/tapo-driveway
           roles:
             - record
 
@@ -142,9 +148,9 @@ cameras:
     enabled: true
     ffmpeg:
       inputs:
-        - path: rtsp://127.0.0.1:18554/tapo-courtyard_sub
+        - path: rtsp://127.0.0.1:8554/tapo-courtyard_sub
           roles:
             - detect
-        - path: rtsp://127.0.0.1:18554/tapo-courtyard
+        - path: rtsp://127.0.0.1:8554/tapo-courtyard
           roles:
             - record

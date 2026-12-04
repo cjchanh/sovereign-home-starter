@@ -10,7 +10,7 @@ frigate.home.arpa {
     tls internal
 
     forward_auth 127.0.0.1:9191 {
-        uri /api/authz/forward-auth
+        uri /auth/api/authz/forward-auth
         copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
     }
 

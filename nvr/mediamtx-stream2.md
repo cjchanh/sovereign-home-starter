@@ -2,7 +2,7 @@
 
 Tapo 2K cameras drop streams past `2` concurrent RTSP connections. Keep
 `vigil-mediamtx` as the sole RTSP reader for all `4` cameras on explicit
-loopback `rtspAddress: 127.0.0.1:18554`.
+loopback `rtspAddress: 127.0.0.1:8554` (Home Assistant's embedded `go2rtc` uses `127.0.0.1:18554`).
 
 ## Critical Single-Producer Rule (Keep <= 2 Streams per Camera)
 
@@ -11,7 +11,7 @@ Adding `_main` plus `_sub` while keeping `tapo-*` opens `3` upstream sessions
 per camera and exceeds Tapo's `2`-stream hardware limit.
 
 Instead:
-1. Pin `rtspAddress: 127.0.0.1:18554` explicitly in `mediamtx.yml.template`.
+1. Pin `rtspAddress: 127.0.0.1:8554` explicitly in `mediamtx.yml.template`.
 2. Keep the `4` existing `tapo-{kitchen,alley,driveway,courtyard}` paths as the
    sole `stream1` (2K record) sources.
 3. Add **only** the `4` `tapo-*_sub` (`stream2`, 360p/480p detect) paths below.
@@ -24,7 +24,7 @@ Instead:
 ## Paths to add to `mediamtx.yml.template`
 
 ```yaml
-rtspAddress: 127.0.0.1:18554
+rtspAddress: 127.0.0.1:8554
 ```
 
 Append only the `4` `_sub` paths beside existing `tapo-{kitchen,alley,driveway,courtyard}`:
@@ -32,25 +32,25 @@ Append only the `4` `_sub` paths beside existing `tapo-{kitchen,alley,driveway,c
 ```yaml
   tapo-kitchen_sub:
     source: rtsp://${VIGIL_RTSP_USER}:${VIGIL_RTSP_PASS}@192.0.2.11:554/stream2
-    sourceProtocol: tcp
+    rtspTransport: tcp
     sourceOnDemand: true
     record: false
 
   tapo-alley_sub:
     source: rtsp://${VIGIL_RTSP_USER}:${VIGIL_RTSP_PASS}@192.0.2.12:554/stream2
-    sourceProtocol: tcp
+    rtspTransport: tcp
     sourceOnDemand: true
     record: false
 
   tapo-driveway_sub:
     source: rtsp://${VIGIL_RTSP_USER}:${VIGIL_RTSP_PASS}@192.0.2.13:554/stream2
-    sourceProtocol: tcp
+    rtspTransport: tcp
     sourceOnDemand: true
     record: false
 
   tapo-courtyard_sub:
     source: rtsp://${VIGIL_RTSP_USER}:${VIGIL_RTSP_PASS}@192.0.2.14:554/stream2
-    sourceProtocol: tcp
+    rtspTransport: tcp
     sourceOnDemand: true
     record: false
 ```

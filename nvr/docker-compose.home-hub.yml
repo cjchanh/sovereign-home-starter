@@ -6,10 +6,11 @@
 #   2. /opt/vigil/frigate/config.yml copied from ./frigate.home-hub.yml
 #   3. .env in this directory defines FRIGATE_MQTT_PASSWORD (chmod 600)
 #   4. vigil-mediamtx serves existing tapo-{kitchen,alley,driveway,courtyard} (stream1)
-#      plus tapo-{kitchen,alley,driveway,courtyard}_sub (stream2) on 127.0.0.1:18554
+#      plus tapo-{kitchen,alley,driveway,courtyard}_sub (stream2) on 127.0.0.1:8554
+#      (Home Assistant's embedded go2rtc uses 127.0.0.1:18554).
 #
-# Memory budget: mosquitto (64m) + frigate (1536m) = 1600m inside the 5.12 GiB Pi 5 cap.
-# Network: host mode lets both containers reach 127.0.0.1:18554 (MediaMTX) and 127.0.0.1:1883
+# Memory budget: mosquitto (64m) + frigate (2048m) = 2112m (live Pi 5 steady state ~1.24 GiB).
+# Network: host mode lets both containers reach 127.0.0.1:8554 (MediaMTX) and 127.0.0.1:1883
 # without exposing 5000/8971 beyond loopback/Caddy (nftables inet home_firewall is default-drop).
 
 services:
@@ -37,8 +38,8 @@ services:
     restart: unless-stopped
     network_mode: host
     privileged: false
-    mem_limit: 1536m
-    memswap_limit: 1536m
+    mem_limit: 2048m
+    memswap_limit: 2048m
     cpus: "2.0"
     shm_size: 256m
     tmpfs:
