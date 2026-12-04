@@ -141,18 +141,29 @@ automation:
       - condition: state
         entity_id: binary_sensor.bambu_p2s_telemetry_stale
         state: "off"
+      - condition: template
+        value_template: >
+          {{ state_attr('sensor.bambu_p2s_state', 'print_completed') | default(false) == true
+             and state_attr('sensor.bambu_p2s_state', 'nozzle_temp_measured') | default(false) == true }}
     action:
       - wait_template: >
           {{ is_state('binary_sensor.bambu_p2s_telemetry_stale', 'off')
+             and state_attr('sensor.bambu_p2s_state', 'cooldown_safe') | default(false) == true
+             and state_attr('sensor.bambu_p2s_state', 'nozzle_temp_measured') | default(false) == true
+             and states('sensor.bambu_p2s_nozzle_temp') | float(999) > 5.0
              and states('sensor.bambu_p2s_nozzle_temp') | float(999) <= 50.0 }}
         timeout: "00:45:00"
         continue_on_timeout: false
       - delay:
           minutes: 3
-      # Re-verify fresh telemetry, nozzle <= 50C, and no new print started before switching plug off.
+      # Re-verify fresh measured telemetry, confirmed completion, 5C < nozzle <= 50C, and no new print started.
       - condition: template
         value_template: >
           {{ is_state('binary_sensor.bambu_p2s_telemetry_stale', 'off')
+             and state_attr('sensor.bambu_p2s_state', 'cooldown_safe') | default(false) == true
+             and state_attr('sensor.bambu_p2s_state', 'nozzle_temp_measured') | default(false) == true
+             and state_attr('sensor.bambu_p2s_state', 'print_completed') | default(false) == true
+             and states('sensor.bambu_p2s_nozzle_temp') | float(999) > 5.0
              and states('sensor.bambu_p2s_nozzle_temp') | float(999) <= 50.0
              and states('sensor.bambu_p2s_state') in ['FINISH', 'IDLE'] }}
       - if:

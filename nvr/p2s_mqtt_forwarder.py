@@ -130,7 +130,7 @@ def normalize_p2s_status(
     now: float | None = None,
     stale_after_seconds: float = 90.0,
 ) -> dict[str, Any]:
-    """Normalize p2s-status.json fields and flag frozen mid-print telemetry."""
+    """Normalize p2s-status.json fields, measure freshness, and gate cooldown power-off."""
     state_raw = str(raw.get("state", "unavailable")).strip()
     state_norm = _P2S_STATE_ALIASES.get(
         state_raw.lower(),
@@ -143,26 +143,59 @@ def normalize_p2s_status(
     )
     now_ts = time.time() if now is None else float(now)
     stale_seconds = max(0, int(now_ts - file_mtime)) if file_mtime is not None else 0
+    fresh_enough = file_mtime is None or (now_ts - file_mtime) <= float(stale_after_seconds)
     telemetry_stale = (
         state_norm == "RUNNING"
-        and file_mtime is not None
-        and (now_ts - file_mtime) > float(stale_after_seconds)
+        and not fresh_enough
+    )
+
+    raw_nozzle = raw.get("nozzle_temp")
+    if isinstance(raw_nozzle, bool) or raw_nozzle is None:
+        nozzle_temp = 0.0
+        has_numeric_nozzle = False
+    else:
+        nozzle_temp = float(raw_nozzle)
+        has_numeric_nozzle = True
+
+    if "nozzle_temp_measured" in raw:
+        nozzle_temp_measured = bool(raw["nozzle_temp_measured"]) and has_numeric_nozzle
+    else:
+        # Reject default-filled 0.0C readings from partial reports unless explicitly measured.
+        nozzle_temp_measured = has_numeric_nozzle and nozzle_temp > 5.0
+
+    progress = int(raw.get("progress", 0) or 0)
+    if "print_completed" in raw:
+        print_completed = bool(raw["print_completed"])
+    else:
+        print_completed = state_norm == "FINISH"
+
+    cooldown_safe = (
+        available
+        and fresh_enough
+        and not telemetry_stale
+        and print_completed
+        and state_norm in ("FINISH", "IDLE")
+        and nozzle_temp_measured
+        and 5.0 < nozzle_temp <= 50.0
     )
     return {
         "ts": str(raw.get("ts", "")),
         "state": state_norm,
         "available": available,
-        "progress": int(raw.get("progress", 0) or 0),
+        "progress": progress,
         "layer": int(raw.get("layer", 0) or 0),
         "total_layers": int(raw.get("total_layers", 0) or 0),
-        "nozzle_temp": float(raw.get("nozzle_temp", 0.0) or 0.0),
+        "nozzle_temp": nozzle_temp,
+        "nozzle_temp_measured": nozzle_temp_measured,
         "nozzle_target": float(raw.get("nozzle_target", 0.0) or 0.0),
         "bed_temp": float(raw.get("bed_temp", 0.0) or 0.0),
         "bed_target": float(raw.get("bed_target", 0.0) or 0.0),
         "filename": str(raw.get("filename", "")),
         "fan_speed": int(raw.get("fan_speed", 0) or 0),
+        "print_completed": print_completed,
         "stale_seconds": stale_seconds,
         "telemetry_stale": telemetry_stale,
+        "cooldown_safe": cooldown_safe,
     }
 
 
@@ -260,6 +293,7 @@ def main(argv: list[str] | None = None) -> int:
     last_mtime: float | None = None
     last_state = ""
     last_stale_sent = False
+    last_cooldown_safe = False
     while True:
         try:
             if not args.status_file.exists():
@@ -274,7 +308,11 @@ def main(argv: list[str] | None = None) -> int:
                     and (now_ts - mtime) > args.stale_seconds
                     and not last_stale_sent
                 )
-                should_send = args.once or last_mtime != mtime or running_went_stale
+                cooldown_went_stale = (
+                    last_cooldown_safe
+                    and (now_ts - mtime) > args.stale_seconds
+                )
+                should_send = args.once or last_mtime != mtime or running_went_stale or cooldown_went_stale
                 if should_send:
                     payload = forward_once(
                         status_file=args.status_file,
@@ -290,6 +328,7 @@ def main(argv: list[str] | None = None) -> int:
                     last_mtime = mtime
                     last_state = str(payload.get("state", ""))
                     last_stale_sent = bool(payload.get("telemetry_stale", False))
+                    last_cooldown_safe = bool(payload.get("cooldown_safe", False))
                     if args.dry_run:
                         print(json.dumps(payload, sort_keys=True))
         except Exception as exc:

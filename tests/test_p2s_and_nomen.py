@@ -87,6 +87,10 @@ class TestPackagesAndDashboards(unittest.TestCase):
         ):
             self.assertIn(f"id: {aid}", raw)
         self.assertIn("<= 50.0", raw)
+        self.assertIn("> 5.0", raw)
+        self.assertIn("cooldown_safe", raw)
+        self.assertIn("nozzle_temp_measured", raw)
+        self.assertIn("print_completed", raw)
         self.assertIn("activated-carbon", raw)
         self.assertNotIn("sensor.bambu_p2s_enclosure_temp", raw)
         self.assertNotIn("is defined", raw)
@@ -102,8 +106,8 @@ class TestPackagesAndDashboards(unittest.TestCase):
         entities = re.findall(r"camera_entity:\s*(\S+)", raw)
         self.assertIn("camera.bambu_p2s", entities)
         self.assertEqual(len(entities), 5)
-        self.assertIn("live_provider: go2rtc", raw)
-        self.assertIn("/stream/whep/p2s", raw)
+        self.assertIn("live_provider: webrtc-card", raw)
+        self.assertIn("https://home.arpa/stream/whep/p2s/whep", raw)
         self.assertNotIn("/webrtc/p2s", raw)
         # Must never open direct RTSP sockets to the 4 Tapo camera IPs.
         for ip in ("192.0.2.11", "192.0.2.12", "192.0.2.13", "192.0.2.14"):
@@ -157,6 +161,38 @@ class TestP2SMqttForwarder(unittest.TestCase):
             stale_after_seconds=90.0,
         )
         self.assertFalse(idle_old["telemetry_stale"])
+        self.assertFalse(idle_old["cooldown_safe"])
+
+        # Partial 0C IDLE report must never be cooldown_safe
+        partial_zero = p2s.normalize_p2s_status(
+            {"state": "idle", "nozzle_temp": 0.0, "available": True},
+            file_mtime=1000.0,
+            now=1005.0,
+            stale_after_seconds=90.0,
+        )
+        self.assertFalse(partial_zero["nozzle_temp_measured"])
+        self.assertFalse(partial_zero["cooldown_safe"])
+
+        # Stale FINISH report (>90s) must never be cooldown_safe
+        stale_finish = p2s.normalize_p2s_status(
+            {"state": "finished", "nozzle_temp": 38.0, "nozzle_temp_measured": True, "available": True},
+            file_mtime=1000.0,
+            now=1181.0,
+            stale_after_seconds=90.0,
+        )
+        self.assertTrue(stale_finish["print_completed"])
+        self.assertFalse(stale_finish["cooldown_safe"])
+
+        # Fresh confirmed FINISH with measured nozzle in (5, 50] IS cooldown_safe
+        safe_finish = p2s.normalize_p2s_status(
+            {"state": "finished", "nozzle_temp": 38.0, "nozzle_temp_measured": True, "available": True},
+            file_mtime=1000.0,
+            now=1020.0,
+            stale_after_seconds=90.0,
+        )
+        self.assertTrue(safe_finish["print_completed"])
+        self.assertTrue(safe_finish["nozzle_temp_measured"])
+        self.assertTrue(safe_finish["cooldown_safe"])
 
         conn = p2s.build_mqtt_connect_packet("cid", username="frigate", password="secret")
         self.assertEqual(conn[0], 0x10)

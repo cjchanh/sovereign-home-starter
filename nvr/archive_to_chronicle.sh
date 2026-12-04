@@ -28,7 +28,7 @@ Usage: archive_to_chronicle.sh [options]
   --archive-root DIR        Archive root (default: /mnt/archive-drive/vigil-archive/frigate)
   --date YYYY-MM-DD         Optional dated bucket (default: idempotent `current/` mirror)
   --include-clips           Also archive clips/ alongside exports/
-  --skip-mount-check        Skip mountpoint check (for local temp-dir tests only)
+  --skip-mount-check        Ignored for /mnt/archive-drive; allowed only on non-archive-drive test dirs
   --chronicle-scan          Run `chronicle catalog scan --quick-hash` (updates catalog DB)
   --case-pack ID            Build an Ed25519-signed Chronicle case pack
   --case-out-dir DIR        Output directory for --case-pack
@@ -99,18 +99,25 @@ fi
 command -v python3 >/dev/null 2>&1 || die "python3 is required for fail-closed path validation"
 command -v rsync >/dev/null 2>&1 || die "rsync is required"
 
-# Require /mnt/archive-drive to be mounted whenever targeting /mnt/archive-drive (never fill root SSD).
-if [ "$SKIP_MOUNT_CHECK" -eq 0 ]; then
-  case "$ARCHIVE_ROOT" in
-    /mnt/archive-drive|/mnt/archive-drive/*)
-      if command -v mountpoint >/dev/null 2>&1; then
-        mountpoint -q /mnt/archive-drive || die "/mnt/archive-drive is not mounted; refusing to write to root filesystem"
-      else
-        [ -d /mnt/archive-drive ] || die "/mnt/archive-drive does not exist"
-      fi
-      ;;
-  esac
-fi
+# Normalize archive path before enforcing /mnt/archive-drive mountpoint (never fill root SSD).
+ARCHIVE_NORM="$(python3 - "$ARCHIVE_ROOT" <<'PY'
+import os, sys
+print(os.path.realpath(os.path.abspath(sys.argv[1])))
+PY
+)"
+case "$ARCHIVE_NORM" in
+  /mnt/archive-drive|/mnt/archive-drive/*)
+    if [ "$SKIP_MOUNT_CHECK" -eq 1 ]; then
+      die "--skip-mount-check is refused for /mnt/archive-drive paths: $ARCHIVE_NORM"
+    fi
+    if command -v mountpoint >/dev/null 2>&1; then
+      mountpoint -q /mnt/archive-drive || die "/mnt/archive-drive is not mounted; refusing to write to root filesystem"
+    else
+      python3 -c 'import os, sys; sys.exit(0 if os.path.ismount("/mnt/archive-drive") else 1)' \
+        || die "/mnt/archive-drive is not mounted; refusing to write to root filesystem"
+    fi
+    ;;
+esac
 
 # Fail-closed ancestor & target symlink validation (macOS uid-0 /var & /tmp safe).
 assert_safe_path_chain() {

@@ -29,9 +29,9 @@ cameras:
       camera_name: tapo_kitchen
     title: Kitchen (Privacy in Home/Sleep)
   - camera_entity: camera.bambu_p2s
-    live_provider: go2rtc
-    go2rtc:
-      url: "https://home.arpa/stream/whep/p2s"
+    live_provider: webrtc-card
+    webrtc_card:
+      url: "https://home.arpa/stream/whep/p2s/whep"
     title: Bambu P2S Print Bed
 menu:
   style: hover

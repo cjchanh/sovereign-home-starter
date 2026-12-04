@@ -588,6 +588,68 @@ class TestArchiveToChronicleScript(unittest.TestCase):
             )
             self.assertNotEqual(overlap_dotdot.returncode, 0)
 
+            # Normalized /mnt/archive-drive traversal and --skip-mount-check bypass must both fail
+            norm_bypass = subprocess.run(
+                [
+                    "bash",
+                    str(self.SCRIPT),
+                    "--dry-run",
+                    "--src-root",
+                    str(src),
+                    "--archive-root",
+                    "/tmp/../mnt/archive-drive/vigil-archive/frigate",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(norm_bypass.returncode, 0)
+
+            skip_bypass = subprocess.run(
+                [
+                    "bash",
+                    str(self.SCRIPT),
+                    "--dry-run",
+                    "--skip-mount-check",
+                    "--src-root",
+                    str(src),
+                    "--archive-root",
+                    "/mnt/archive-drive/vigil-archive/frigate",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(skip_bypass.returncode, 0)
+
+    def test_frigate_stats_only_flushes_day_atlas_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            jsonl = root / "stats.jsonl"
+            digest_dir = root / "digests"
+            jsonl.write_text(
+                json.dumps(
+                    {
+                        "topic": "frigate/stats",
+                        "emitted_at_utc": "2026-12-03T18:00:00Z",
+                        "payload": {
+                            "cameras": {
+                                "tapo_driveway": {"camera_fps": 4.75},
+                                "tapo_alley": {"camera_fps": 0.0},
+                            }
+                        },
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            summary = col.replay_jsonl(jsonl, digest_dir=digest_dir)
+            self.assertEqual(summary["valid"], 1)
+            self.assertEqual(summary["digests_written"], 1)
+            digest = json.loads((digest_dir / "2026-12-03.json").read_text(encoding="utf-8"))
+            self.assertEqual(digest["cameras_fps"]["tapo_driveway"], 4.75)
+            self.assertEqual(digest["cameras_fps"]["tapo_alley"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

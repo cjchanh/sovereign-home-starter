@@ -76,7 +76,7 @@ automation:
               qos: 0
               retain: false
               payload: >
-                {"schema":"home.event.v1","topic":"vigil/fault/event","kind":"home.fault","producer":"homeassistant.watchdog","privacy_class":"internal","emitted_at_utc":"{{ utcnow().strftime('%Y-%m-%dT%H:%M:%SZ') }}","payload":{"fault_code":"camera_zero_fps","severity":"S2","component":"{{ cam_slug }}","summary":"{{ cam_slug }} stayed at 0 fps for 5m after reboot"}}
+                {"schema":"home.event.v1","topic":"vigil/fault/event","kind":"home.fault","producer":"homeassistant.watchdog","privacy_class":"internal","emitted_at_utc":"{{ utcnow().strftime('%Y-%m-%dT%H:%M:%SZ') }}","payload":{"fault_code":"camera_zero_fps","severity":"S2","component":"{{ cam_slug }}","summary":"{{ cam_slug }} stayed at 0 fps for 5m after reboot"} }
           - service: rest_command.ntfy_vigil_urgent
             data:
               title: "Camera Down: {{ cam_slug }}"

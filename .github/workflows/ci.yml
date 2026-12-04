@@ -17,7 +17,10 @@ jobs:
           python-version: "3.12"
 
       - name: Compile all Python (stdlib only — no install step)
-        run: python3 -m py_compile assistant/*.py gate/*.py nomen/*.py wires/*.py lifeops/*.py nvr/*.py homeassistant/tools/*.py
+        run: python3 -m py_compile assistant/*.py gate/*.py nomen/*.py wires/*.py lifeops/*.py nvr/*.py homeassistant/tools/*.py scripts/*.py
+
+      - name: Validate Home Assistant packages (offline gate)
+        run: bash scripts/check_ha_config.sh --offline
 
       - name: Run the test suite
         run: python3 -m unittest discover -s tests -v
@@ -113,3 +116,11 @@ jobs:
           else:
               print("[ok] archive is clean")
           PY
+
+  ha-check-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Home Assistant packages with hass --script check_config
+        run: bash scripts/check_ha_config.sh --container

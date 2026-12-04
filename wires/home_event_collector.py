@@ -850,8 +850,53 @@ def route_home_event(
 # ---------------------------------------------------------------------------
 
 
-def apply_frigate_stats(raw_obj: dict[str, Any], *, state: CollectorState) -> dict[str, float]:
-    """Extract real measured per-camera FPS from a Frigate `frigate/stats` MQTT JSON message."""
+def _flush_day_atlas_digest(
+    *,
+    day_key: str,
+    state: CollectorState,
+    digest_dir: Path | None,
+    budget_ledger: NudgeBudgetLedger | None = None,
+    budget_db: Path | None = None,
+) -> Path | None:
+    """Atomically write the Day Atlas daily home-health digest when `digest_dir` is configured."""
+    if digest_dir is None:
+        return None
+    safe_digest_dir = _assert_safe_dir_or_file(digest_dir)
+    if budget_ledger is not None:
+        budget_summary = budget_ledger.summary(day_key)
+    elif budget_db is not None:
+        safe_db = _assert_safe_dir_or_file(budget_db)
+        tmp_ledger = NudgeBudgetLedger(safe_db)
+        try:
+            budget_summary = tmp_ledger.summary(day_key)
+        finally:
+            tmp_ledger.close()
+    else:
+        budget_summary = _empty_budget_summary(day_key)
+    written = write_day_atlas_home_digest(
+        safe_digest_dir / f"{day_key}.json",
+        day_key=day_key,
+        house_mode=state.house_mode,
+        cameras_fps=_bounded_cameras_fps(state.cameras_fps),
+        p2s_state=state.p2s_state,
+        unavailable_entities=state.unavailable_entities,
+        open_faults=_bounded_fault_codes(state.open_faults),
+        budget_summary=budget_summary,
+    )
+    state.digests_written += 1
+    return written
+
+
+def apply_frigate_stats(
+    raw_obj: dict[str, Any],
+    *,
+    state: CollectorState,
+    digest_dir: Path | None = None,
+    budget_ledger: NudgeBudgetLedger | None = None,
+    budget_db: Path | None = None,
+    emitted_at_utc: str | None = None,
+) -> dict[str, float]:
+    """Extract real measured per-camera FPS from `frigate/stats` and flush Day Atlas digest."""
     _assert_finite_floats(raw_obj)
     cameras = raw_obj.get("cameras")
     if not isinstance(cameras, dict):
@@ -872,6 +917,16 @@ def apply_frigate_stats(raw_obj: dict[str, Any], *, state: CollectorState) -> di
         if math.isfinite(fps) and fps >= 0.0:
             state.cameras_fps[cam] = fps
             updated[cam] = fps
+    if updated and digest_dir is not None:
+        ts_val = emitted_at_utc or utc_now_iso()
+        day_key = _event_local_day_key(ts_val)
+        _flush_day_atlas_digest(
+            day_key=day_key,
+            state=state,
+            digest_dir=digest_dir,
+            budget_ledger=budget_ledger,
+            budget_db=budget_db,
+        )
     return updated
 
 
@@ -937,7 +992,13 @@ def replay_jsonl(
                 try:
                     obj = parse_json_object(stripped)
                     if obj.get("topic") == "frigate/stats" and isinstance(obj.get("payload"), dict):
-                        apply_frigate_stats(obj["payload"], state=st_obj)
+                        apply_frigate_stats(
+                            obj["payload"],
+                            state=st_obj,
+                            digest_dir=digest_dir,
+                            budget_ledger=ledger,
+                            emitted_at_utc=obj.get("emitted_at_utc"),
+                        )
                         st_obj.valid += 1
                         continue
                     if obj.get("schema") == "home.event.v1":
@@ -1120,7 +1181,12 @@ def run_mqtt_collector(
                     try:
                         raw_obj = parse_json_object(pub_payload)
                         if pub_topic == "frigate/stats":
-                            apply_frigate_stats(raw_obj, state=st_obj)
+                            apply_frigate_stats(
+                                raw_obj,
+                                state=st_obj,
+                                digest_dir=digest_dir,
+                                budget_ledger=ledger,
+                            )
                             st_obj.valid += 1
                             continue
                         ev = adapt_mqtt_message(pub_topic, raw_obj, id_map=id_map)
