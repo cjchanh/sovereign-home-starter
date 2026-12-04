@@ -1,10 +1,12 @@
-# Wave 1 Pi 5 Stack: Loopback Mosquitto + Frigate 0.18 (Non-PRC, Single-Producer)
+# Wave 1 Pi 5 Stack: Loopback Mosquitto + Frigate 0.18.3 (Non-PRC, Single-Producer)
 #
 # Prerequisites on the host:
-#   1. /mnt/hdd/frigate exists; /opt/mosquitto/{data,log} owned by UID 1883 (mosquitto)
+#   1. /mnt/hdd mounted (`mountpoint -q /mnt/hdd`), /mnt/hdd/frigate created;
+#      /opt/mosquitto/{data,log} owned by UID 1883 (mosquitto), /opt/mosquitto/config traversable (0755)
 #   2. /opt/vigil/frigate/config.yml copied from ./frigate.home-hub.yml
 #   3. .env in this directory defines FRIGATE_MQTT_PASSWORD (chmod 600)
-#   4. vigil-mediamtx serves tapo-{kitchen,alley,driveway,courtyard}_{main,sub} on 127.0.0.1:18554
+#   4. vigil-mediamtx serves existing tapo-{kitchen,alley,driveway,courtyard} (stream1)
+#      plus tapo-{kitchen,alley,driveway,courtyard}_sub (stream2) on 127.0.0.1:18554
 #
 # Memory budget: mosquitto (64m) + frigate (1536m) = 1600m inside the 5.12 GiB Pi 5 cap.
 # Network: host mode lets both containers reach 127.0.0.1:18554 (MediaMTX) and 127.0.0.1:1883
@@ -13,7 +15,7 @@
 services:
   mosquitto:
     container_name: vigil-mosquitto
-    image: eclipse-mosquitto:2
+    image: eclipse-mosquitto:2.0.22
     restart: unless-stopped
     network_mode: host
     mem_limit: 64m
@@ -31,7 +33,7 @@ services:
 
   frigate:
     container_name: frigate
-    image: ghcr.io/blakeblackshear/frigate:0.18.0-standard-arm64
+    image: ghcr.io/blakeblackshear/frigate:0.18.3-standard-arm64
     restart: unless-stopped
     network_mode: host
     privileged: false

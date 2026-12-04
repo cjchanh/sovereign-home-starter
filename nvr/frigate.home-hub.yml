@@ -1,9 +1,13 @@
-# Frigate 0.18 configuration for home-hub (Wave 1 — Renter-Safe, Non-PRC, Single-Producer)
+# Frigate 0.18.3 configuration for home-hub (Wave 1 — Renter-Safe, Non-PRC, Single-Producer)
 #
 # Copy to /opt/vigil/frigate/config.yml on home-hub.
 # Single-Producer Rule: ONLY vigil-mediamtx opens port 554 sockets to the 4 Tapo cameras.
-# Frigate pulls loopback RTSP from 127.0.0.1:18554 (authInternalUsers allows 127.0.0.1).
-# Steady-state storage: ~193 GB inside /mnt/hdd's 450 GB free (0 continuous 24/7 writes).
+# Frigate reads loopback RTSP from 127.0.0.1:18554 using the 4 existing live `tapo-*`
+# stream1 paths for `record` and 4 new `tapo-*_sub` stream2 paths for `detect`
+# (strictly <= 2 RTSP sessions per Tapo camera).
+# Steady-state storage: ~193 GB inside /mnt/hdd's 448 GB free (0 continuous 24/7 writes).
+
+version: "0.18-0"
 
 mqtt:
   enabled: true
@@ -39,15 +43,15 @@ face_recognition:
 lpr:
   enabled: false
 
-genai:
-  enabled: false
+# Frigate 0.18 schema: empty mapping keeps global GenAI disabled (no `enabled:` key).
+genai: {}
 
 # Non-PRC detector policy:
-# - Default Wave 1 CPU ONNX: YOLOv9-t (Academia Sinica, Taiwan) or RF-DETR-nano (US, Apache-2.0).
+# - Default Wave 1 CPU ONNX: YOLOv9-s 320x320 (Academia Sinica, Taiwan — already verified
+#   on home-hub at /home/owner/frigate-trial/config/model_cache/yolov9-s-320.onnx).
 # - NEVER use PRC-origin D-FINE, Jina, Qwen, or PaddleOCR weights.
-# - Place the verified yolov9-t-320.onnx file under /opt/vigil/frigate/db/models/
-#   (mounted at /config/db/models/ inside the container), or switch to type: hailo8l
-#   once Wave 3 Tier A Pi AI HAT+ is installed.
+# - Copy yolov9-s-320.onnx into /opt/vigil/frigate/db/models/ (mounted at /config/db/models/),
+#   or switch to type: hailo8l once Wave 3 Tier A Pi AI HAT+ is installed.
 detectors:
   onnx_cpu:
     type: onnx
@@ -57,9 +61,9 @@ model:
   width: 320
   height: 320
   input_tensor: nchw
-  input_pixel_format: rgb
   input_dtype: float
-  path: /config/db/models/yolov9-t-320.onnx
+  path: /config/db/models/yolov9-s-320.onnx
+  labelmap_path: /labelmap/coco-80.txt
 
 # Pi 5 (BCM2712) removed legacy Pi 4 h264_v4l2m2m hardware decode; use software
 # decode on 5 fps 640x360 sub-streams and stream-copy (-c copy) on main streams.
@@ -72,13 +76,13 @@ detect:
   width: 640
   height: 360
 
+# Strictly valid COCO-80 labels (matches /labelmap/coco-80.txt).
 objects:
   track:
     - person
     - car
     - dog
     - cat
-    - package
 
 record:
   enabled: true
@@ -108,7 +112,7 @@ cameras:
         - path: rtsp://127.0.0.1:18554/tapo-kitchen_sub
           roles:
             - detect
-        - path: rtsp://127.0.0.1:18554/tapo-kitchen_main
+        - path: rtsp://127.0.0.1:18554/tapo-kitchen
           roles:
             - record
 
@@ -119,7 +123,7 @@ cameras:
         - path: rtsp://127.0.0.1:18554/tapo-alley_sub
           roles:
             - detect
-        - path: rtsp://127.0.0.1:18554/tapo-alley_main
+        - path: rtsp://127.0.0.1:18554/tapo-alley
           roles:
             - record
 
@@ -130,7 +134,7 @@ cameras:
         - path: rtsp://127.0.0.1:18554/tapo-driveway_sub
           roles:
             - detect
-        - path: rtsp://127.0.0.1:18554/tapo-driveway_main
+        - path: rtsp://127.0.0.1:18554/tapo-driveway
           roles:
             - record
 
@@ -141,6 +145,6 @@ cameras:
         - path: rtsp://127.0.0.1:18554/tapo-courtyard_sub
           roles:
             - detect
-        - path: rtsp://127.0.0.1:18554/tapo-courtyard_main
+        - path: rtsp://127.0.0.1:18554/tapo-courtyard
           roles:
             - record

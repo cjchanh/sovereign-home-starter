@@ -10,7 +10,8 @@ Obeys `~/.agents/spine/adapters/agents.md`:
 - NEVER copies `spine.py` into this repository.
 - NEVER creates a second queue SQLite database.
 - NEVER writes directly to spine's SQLite database; always delegates to the
-  shared `spine.py add` CLI or emits JSONL for `spine.py ingest --source file`.
+  shared `spine.py add` CLI (treating exit 3 duplicate findings as idempotent)
+  or emits an audit JSONL / `{"findings": [...]}` bundle for `spine.py ingest`.
 """
 
 from __future__ import annotations
@@ -52,6 +53,8 @@ ALLOWED_FAULT_CODES = frozenset(
         "backup_failed",
         "mediamtx_down",
         "mqtt_down",
+        "frigate_down",
+        "ops_sentinel_failure",
         "ha_unavailable_spike",
     }
 )
@@ -213,13 +216,24 @@ def emit_fault_to_spine(
         proc = subprocess.run(
             argv,
             shell=False,
-            check=True,
+            check=False,
             capture_output=True,
             text=True,
             timeout=15,
         )
-        result["submitted"] = True
-        result["stdout"] = proc.stdout.strip()
+        combined = f"{proc.stdout or ''}\n{proc.stderr or ''}".lower()
+        if proc.returncode == 3 and "duplicate finding" in combined:
+            result["submitted"] = False
+            result["deduplicated"] = True
+            result["stdout"] = (proc.stdout or "").strip()
+        elif proc.returncode != 0:
+            raise subprocess.CalledProcessError(
+                proc.returncode, argv, output=proc.stdout, stderr=proc.stderr
+            )
+        else:
+            result["submitted"] = True
+            result["deduplicated"] = False
+            result["stdout"] = (proc.stdout or "").strip()
     return result
 
 

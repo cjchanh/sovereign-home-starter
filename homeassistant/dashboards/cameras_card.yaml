@@ -31,7 +31,7 @@ cameras:
   - camera_entity: camera.bambu_p2s
     live_provider: go2rtc
     go2rtc:
-      url: "https://home.arpa/webrtc/p2s"
+      url: "https://home.arpa/stream/whep/p2s"
     title: Bambu P2S Print Bed
 menu:
   style: hover

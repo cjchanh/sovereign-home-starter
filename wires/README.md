@@ -11,6 +11,7 @@ repositories with **zero duplicated tools** and **zero competing stores**.
 | **4. Spine Findings Path** | `spine_fault_emitter.py` | `~/.agents/spine/spine.py` (`add` / `ingest --source file`; never copies spine or touches its DB directly) | Faults buried only in `ntfy` text |
 | **5. Temporal Memory Sink** | `temporal_memory_sink.py` | `temporal-memory-graph` (`TemporalFact` v1.0 + `EvidenceRef`, F-01..F-08 enforced) | New `SQLite-vec` home memory store |
 | **6. Spend Ledger Path** | `spend_ledger_adapter.py` | `spend-ledger-service` (`ledger.jsonl`) + `inventory-service` (`pal/1` `intent_seen` / `order_placed`) | Unlinked BOM spreadsheets; planned items emit `note`, never fake `charge` |
+| **7. Live MQTT Collector** | `home_event_collector.py` | Loopback/Tailscale Mosquitto subscriber (`frigate/events`, `vigil/*`) feeding Wires 2, 4, and 5 + `--replay-jsonl` offline replay | Unwired MQTT topics and dropped Pi sentinel faults |
 
 ## Estate Ownership Boundaries (Zero Duplication)
 

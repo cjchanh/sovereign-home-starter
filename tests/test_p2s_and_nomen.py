@@ -103,16 +103,27 @@ class TestPackagesAndDashboards(unittest.TestCase):
         self.assertIn("camera.bambu_p2s", entities)
         self.assertEqual(len(entities), 5)
         self.assertIn("live_provider: go2rtc", raw)
+        self.assertIn("/stream/whep/p2s", raw)
+        self.assertNotIn("/webrtc/p2s", raw)
         # Must never open direct RTSP sockets to the 4 Tapo camera IPs.
         for ip in ("192.0.2.11", "192.0.2.12", "192.0.2.13", "192.0.2.14"):
             self.assertNotIn(f"rtsp://{ip}", raw)
 
     def test_frigate_pi5_config_has_persistent_db_yolo_generic_and_no_pi4_hwaccel(self) -> None:
         raw = (REPO_ROOT / "nvr" / "frigate.home-hub.yml").read_text(encoding="utf-8")
+        self.assertIn('version: "0.18-0"', raw)
         self.assertIn("path: /config/db/frigate.db", raw)
         self.assertIn("model_type: yolo-generic", raw)
         self.assertIn("input_dtype: float", raw)
+        self.assertIn("path: /config/db/models/yolov9-s-320.onnx", raw)
+        self.assertIn("labelmap_path: /labelmap/coco-80.txt", raw)
+        self.assertIn("genai: {}", raw)
         self.assertNotIn("preset-rpi-64-h264", raw)
+        self.assertNotIn("_main", raw)
+        self.assertNotIn("- package", raw)
+        compose = (REPO_ROOT / "nvr" / "docker-compose.home-hub.yml").read_text(encoding="utf-8")
+        self.assertIn("0.18.3-standard-arm64", compose)
+        self.assertIn("eclipse-mosquitto:2.0.22", compose)
 
 
 class TestP2SMqttForwarder(unittest.TestCase):
@@ -129,11 +140,13 @@ class TestP2SMqttForwarder(unittest.TestCase):
         self.assertFalse(norm["telemetry_stale"])
 
         stale = p2s.normalize_p2s_status(
-            {"state": "running", "progress": 42, "nozzle_temp": 215.5, "available": True},
+            {"state": "printing", "progress": 42, "nozzle_temp": 215.5},
             file_mtime=1000.0,
             now=1120.0,
             stale_after_seconds=90.0,
         )
+        self.assertEqual(stale["state"], "RUNNING")
+        self.assertTrue(stale["available"])
         self.assertTrue(stale["telemetry_stale"])
         self.assertEqual(stale["stale_seconds"], 120)
 

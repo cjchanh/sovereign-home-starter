@@ -110,6 +110,19 @@ def publish_loopback_mqtt(
         sock.sendall(disconnect_pkt)
 
 
+_P2S_STATE_ALIASES: dict[str, str] = {
+    "printing": "RUNNING",
+    "running": "RUNNING",
+    "idle": "IDLE",
+    "pause": "PAUSE",
+    "paused": "PAUSE",
+    "finish": "FINISH",
+    "finished": "FINISH",
+    "failed": "FAILED",
+    "unavailable": "unavailable",
+}
+
+
 def normalize_p2s_status(
     raw: dict[str, Any],
     *,
@@ -118,8 +131,16 @@ def normalize_p2s_status(
     stale_after_seconds: float = 90.0,
 ) -> dict[str, Any]:
     """Normalize p2s-status.json fields and flag frozen mid-print telemetry."""
-    state_raw = str(raw.get("state", "unavailable"))
-    state_norm = "unavailable" if state_raw.lower() == "unavailable" else state_raw.upper()
+    state_raw = str(raw.get("state", "unavailable")).strip()
+    state_norm = _P2S_STATE_ALIASES.get(
+        state_raw.lower(),
+        "unavailable" if not state_raw else state_raw.upper(),
+    )
+    available = (
+        bool(raw["available"])
+        if "available" in raw
+        else (state_norm != "unavailable")
+    )
     now_ts = time.time() if now is None else float(now)
     stale_seconds = max(0, int(now_ts - file_mtime)) if file_mtime is not None else 0
     telemetry_stale = (
@@ -130,7 +151,7 @@ def normalize_p2s_status(
     return {
         "ts": str(raw.get("ts", "")),
         "state": state_norm,
-        "available": bool(raw.get("available", False)),
+        "available": available,
         "progress": int(raw.get("progress", 0) or 0),
         "layer": int(raw.get("layer", 0) or 0),
         "total_layers": int(raw.get("total_layers", 0) or 0),
